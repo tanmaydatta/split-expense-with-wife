@@ -15,11 +15,13 @@ export const MonthlyBudgetRedirect: React.FC = () => {
 	const budgets = data?.extra?.group?.budgets || [];
 
 	if (targetParam) {
-		const matchedBudget = budgets.find(
-			(b) =>
+		const matchedBudget = budgets.find((b) => {
+			const name = b.budgetName || (b as { name?: string }).name || "";
+			return (
 				b.id === targetParam ||
-				b.budgetName.toLowerCase() === targetParam.toLowerCase(),
-		);
+				name.toLowerCase() === targetParam.toLowerCase()
+			);
+		});
 		const resolvedId = matchedBudget ? matchedBudget.id : targetParam;
 
 		return (

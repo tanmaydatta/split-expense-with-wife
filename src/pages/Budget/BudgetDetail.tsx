@@ -49,7 +49,7 @@ const BudgetDetailHeader: React.FC<{
 
 		<header>
 			<UiPageTitle>
-				{budget.budgetName}
+				{budget.budgetName || (budget as { name?: string }).name || ""}
 				{budget.deleted ? " (archived)" : ""}
 			</UiPageTitle>
 			<UiPageDescription>
@@ -162,11 +162,13 @@ export const BudgetDetail: React.FC = () => {
 
 	const currentBudget = useMemo(() => {
 		return (
-			budgets.find(
-				(b) =>
+			budgets.find((b) => {
+				const name = b.budgetName || (b as { name?: string }).name || "";
+				return (
 					b.id === budgetId ||
-					b.budgetName.toLowerCase() === budgetId?.toLowerCase(),
-			) || null
+					name.toLowerCase() === budgetId?.toLowerCase()
+				);
+			}) || null
 		);
 	}, [budgets, budgetId]);
 	const actualBudgetId = currentBudget?.id ?? budgetId ?? "";
