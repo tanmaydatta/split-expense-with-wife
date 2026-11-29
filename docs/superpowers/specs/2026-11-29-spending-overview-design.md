@@ -82,6 +82,7 @@ Rules:
 - Uncategorised is always a visible row, never hidden.
 - Deltas compare with the immediately preceding period of equal length; the current partial month is compared with the same number of days and labelled "to date".
 - Tapping a category opens the existing ledger filtered by category, budget and date range.
+- The current day is cut at the current UTC second ("so far"), so a same-day future-dated row is excluded even though `ledger_list` may include it.
 
 ### 5. Category quality is visible, not assumed
 

@@ -13,7 +13,7 @@
 
 ## Current focus
 
-**T1 - Spending report API** (`feat/spending-report-api`, commit `e3e5648`): 9/9 focused, full worker suite 448 passed / 8 skipped, tsc and biome clean. Review findings fixed; independent re-review pending the deepseek v4.1 flash model gate.
+**T1 - Spending report API** (`feat/spending-report-api`): 12/12 focused, ledger 14/14, tsc and biome clean. Review findings and follow-up edge-case tests are fixed; final full-suite run and PR are next.
 
 ## Tasks
 

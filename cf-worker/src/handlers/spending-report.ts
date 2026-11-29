@@ -324,9 +324,10 @@ export async function handleSpendingReport(
 					env,
 				);
 			const previousTotals = aggregate(previousRows, firstName, uniqueName);
-			const previousSpend = previousRows.length
-				? money(previousTotals.totals.spend)
-				: null;
+			const previousSpend =
+				previousTotals.totals.spendCount > 0
+					? money(previousTotals.totals.spend)
+					: null;
 			const spend = money(current.totals.spend);
 			const changePct =
 				previousSpend !== null && previousSpend > 0
@@ -380,7 +381,7 @@ export async function handleSpendingReport(
 							share: 0,
 							previousSpend: money(category.spend),
 							count: 0,
-							excluded: false,
+							excluded: category.excluded,
 						})),
 				)
 				.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
@@ -393,8 +394,7 @@ export async function handleSpendingReport(
 
 			const merchants = [...current.merchants.values()]
 				.map((merchant) => ({ ...merchant, spend: money(merchant.spend) }))
-				.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name))
-				.slice(0, 50);
+				.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
 
 			const response: SpendingReportResponse = {
 				dateFrom: input.dateFrom,

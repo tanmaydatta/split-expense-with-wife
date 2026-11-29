@@ -214,6 +214,7 @@ POST /categories/review-history { dateFrom: string; dateTo: string; limit?: numb
 ## Deferred (not in this stack)
 
 - **Flow overrides** for credits: marking a credit as refund, income or settlement. v1 defaults every credit to funding; the report never calls it income. A follow-up plan adds `record_flows` and a refund line that reduces spend.
+- **Negative-amount purchases** are counted at magnitude as spend in v1; the refund/flow-override follow-up owns the reversal semantics.
 - **Cash-flow / income statement.** Out of scope until the household actually logs income.
 - **Temporary exclusions parity.** `/reports` does not accept the old `exclude` params in this stack; Task 7 keeps the legacy Insights page for those URLs.
 - **Merchant normalisation beyond trim/lowercase.** v1 groups by description; a merchant table is a later improvement.

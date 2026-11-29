@@ -211,6 +211,30 @@ describe("Spending report API", () => {
 			).bind(f.testGroupId, be?.budget_entry_id, housing?.id),
 		]);
 
+		const transport = await env.DB.prepare(
+			"SELECT id FROM group_categories WHERE group_id = ? AND slug = 'transport'",
+		)
+			.bind(f.testGroupId)
+			.first<{ id: string }>();
+		expect(transport?.id).toBeTruthy();
+		await env.DB.prepare(
+			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind(
+				"tx-yesterday-transport",
+				"Yesterday transport",
+				10,
+				"GBP",
+				f.testGroupId,
+				`${daysAgo(1)} 12:00:00`,
+			)
+			.run();
+		await env.DB.prepare(
+			"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+		)
+			.bind(f.testGroupId, "tx-yesterday-transport", transport?.id)
+			.run();
+
 		const response = await callReport(
 			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
 			f.cookie,
@@ -228,8 +252,15 @@ describe("Spending report API", () => {
 		});
 		expect(data.excluded).toEqual({ spend: 30, count: 1 });
 		expect(byName.Groceries).toMatchObject({ spend: 47.83, excluded: false });
+		expect(byName.Groceries.previousSpend).toBe(0);
 		expect(byName.Housing).toMatchObject({ spend: 30, excluded: true });
 		expect(byName.Uncategorised).toMatchObject({ spend: 25, excluded: false });
+		expect(byName.Transport).toMatchObject({
+			spend: 0,
+			count: 0,
+			share: 0,
+			previousSpend: 10,
+		});
 		expect(
 			data.categories.reduce((total, category) => total + category.share, 0),
 		).toBeCloseTo(100, 2);
@@ -262,6 +293,37 @@ describe("Spending report API", () => {
 
 		expect(data.totals.myShare).toBe(46.42);
 		expect(data.totals.myShare).toBeLessThanOrEqual(data.totals.spend);
+	});
+
+	it("reconciles months and categories across a month boundary", async () => {
+		const f = await fixture();
+		await seed(f);
+		await env.DB.prepare(
+			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind(
+				"tx-last-month",
+				"Last month purchase",
+				20,
+				"GBP",
+				f.testGroupId,
+				`${daysAgo(40)} 12:00:00`,
+			)
+			.run();
+
+		const response = await callReport(
+			{ dateFrom: daysAgo(40), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		const data = (await response.json()) as SpendingReportResponse;
+
+		expect(data.months.length).toBeGreaterThanOrEqual(2);
+		expect(
+			data.months.reduce((total, month) => total + month.spend, 0),
+		).toBeCloseTo(data.totals.spend, 2);
+		expect(
+			data.categories.reduce((total, category) => total + category.spend, 0),
+		).toBeCloseTo(data.totals.spend, 2);
 	});
 
 	it("parity: report spend equals the sum of ledger spend rows for the same filters", async () => {
@@ -358,6 +420,18 @@ describe("Spending report API", () => {
 				`${yesterday} 12:00:00`,
 			)
 			.run();
+		await env.DB.prepare(
+			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind(
+				"tx-two-days-ago",
+				"Two days ago",
+				40,
+				"GBP",
+				f.testGroupId,
+				`${daysAgo(2)} 12:00:00`,
+			)
+			.run();
 
 		const response = await callReport(
 			{ dateFrom: today(), dateTo: tomorrow(), currency: "GBP" },
@@ -368,6 +442,42 @@ describe("Spending report API", () => {
 		expect(data.totals.spend).toBe(102.83);
 		expect(data.totals.previousSpend).toBe(10);
 		expect(data.totals.changePct).toBe(928.3);
+		expect(data.months).toHaveLength(1);
+	});
+
+	it("fails closed when the comparison period exceeds the row cap", async () => {
+		const f = await fixture();
+		await env.DB.prepare(
+			`WITH RECURSIVE seq(n) AS (
+				SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 5001
+			)
+			INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at)
+			SELECT 'tx-cap-' || n, 'Cap ' || n, 1, 'GBP', ?, ? FROM seq`,
+		)
+			.bind(f.testGroupId, `${daysAgo(1)} 12:00:00`)
+			.run();
+
+		const response = await callReport(
+			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		expect(response.status).toBe(422);
+		expect(await response.text()).toContain("comparison period");
+	});
+
+	it("rejects a budget from another household", async () => {
+		const f = await fixture();
+		const other = await createTestUserData(env);
+		const response = await callReport(
+			{
+				dateFrom: today(),
+				dateTo: today(),
+				currency: "GBP",
+				budgetId: other.budgetIds.house,
+			},
+			f.cookie,
+		);
+		expect(response.status).toBe(404);
 	});
 
 	it("isolates currencies and keeps archived budget activity in the all-budget total", async () => {
