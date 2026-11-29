@@ -130,8 +130,8 @@ export async function handleSpendingReview(
 				formatSQLiteTime(),
 			)
 			.all<ReviewRow>();
-		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one bounded row mapping normalizes review metadata for at most 100 rows.
 		const sourceRows = result.results ?? [];
+		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one bounded row mapping normalizes review metadata for at most 100 rows.
 		const rows = sourceRows.slice(0, 100).map((row) => ({
 			recordKind: row.kind === "purchase" ? "expense" : "budget",
 			recordId: row.record_id,
