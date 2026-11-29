@@ -16,10 +16,14 @@ import { useSpendingReport } from "@/hooks/useSpendingReport";
 import { Breakdown, type BreakdownMode } from "./Breakdown";
 import { Headline } from "./Headline";
 import { ScopeBar, type ReportScope } from "./ScopeBar";
+import { Trends, type TrendRange } from "./Trends";
 import { resolvePeriod, type SpendingView } from "./period";
 import "./index.css";
 
-type ReportUpdate = Partial<ReportScope> & { view?: SpendingView };
+type ReportUpdate = Partial<ReportScope> & {
+	view?: SpendingView;
+	range?: TrendRange;
+};
 
 function ReportsHeader() {
 	return (
@@ -66,8 +70,10 @@ export function ReportsView(props: {
 	currencies: string[];
 	value: ReportScope;
 	view: SpendingView;
+	range: TrendRange;
 	onScopeChange: (next: ReportUpdate) => void;
 	onViewChange: (view: SpendingView) => void;
+	onRangeChange: (range: TrendRange) => void;
 }) {
 	const [mode, setMode] = useState<BreakdownMode>("categories");
 	return (
@@ -86,6 +92,14 @@ export function ReportsView(props: {
 				data={props.data}
 				mode={mode}
 				onModeChange={setMode}
+			/>
+			<Trends
+				currency={props.data.currency}
+				budgetId={props.data.budgetId ?? undefined}
+				dateTo={props.data.dateTo}
+				range={props.range}
+				onRangeChange={props.onRangeChange}
+				view={props.view}
 			/>
 		</ReportsShell>
 	);
@@ -116,6 +130,9 @@ export default function Reports() {
 		: defaultCurrency;
 	const view: SpendingView =
 		params.get("view") === "mine" ? "mine" : "household";
+	const rawRange = params.get("range");
+	const range: TrendRange =
+		rawRange === "1Y" || rawRange === "All" ? rawRange : "6M";
 	const scope: ReportScope = { budgetId, ...period, currency };
 	const update = (next: ReportUpdate) => {
 		setParams((previous) => {
@@ -131,6 +148,7 @@ export default function Reports() {
 			if (next.currency !== undefined) set("currency", next.currency);
 			if (next.view !== undefined)
 				set("view", next.view === "mine" ? "mine" : "");
+			if (next.range !== undefined) set("range", next.range);
 			return updated;
 		});
 	};
@@ -199,8 +217,10 @@ export default function Reports() {
 			currencies={currencies}
 			value={scope}
 			view={view}
+			range={range}
 			onScopeChange={update}
 			onViewChange={(nextView) => update({ view: nextView })}
+			onRangeChange={(nextRange) => update({ range: nextRange })}
 		/>
 	);
 }

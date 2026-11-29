@@ -10,6 +10,7 @@ import type { SpendingView } from "./period";
 jest.mock("@/hooks/useSpendingReport", () => ({
 	useSpendingReport: jest.fn(),
 }));
+jest.mock("./Trends", () => ({ Trends: () => <div>Trends</div> }));
 jest.mock("react-redux", () => ({
 	useSelector: (selector: (state: unknown) => unknown) =>
 		selector({
@@ -68,8 +69,10 @@ function renderView() {
 			currencies={["GBP", "USD"]}
 			value={scope}
 			view="household"
+			range="6M"
 			onScopeChange={jest.fn()}
 			onViewChange={jest.fn()}
+			onRangeChange={jest.fn()}
 		/>,
 	);
 }
@@ -96,8 +99,10 @@ function ViewHarness() {
 			currencies={["GBP", "USD"]}
 			value={scope}
 			view={view}
+			range="6M"
 			onScopeChange={jest.fn()}
 			onViewChange={setView}
+			onRangeChange={jest.fn()}
 		/>
 	);
 }
