@@ -174,6 +174,14 @@ export function ReviewView({
 	);
 }
 
+function errorMessage(caught: unknown, fallback: string) {
+	const value = caught as {
+		message?: string;
+		response?: { data?: { error?: string } };
+	};
+	return value.response?.data?.error ?? value.message ?? fallback;
+}
+
 export default function Review() {
 	const [params] = useSearchParams();
 	const state = useSelector((redux: ReduxState) => redux.value);
@@ -216,9 +224,7 @@ export default function Review() {
 			setNotice("Category saved.");
 			invalidate();
 		} catch (caught) {
-			setError(
-				caught instanceof Error ? caught.message : "Could not save category",
-			);
+			setError(errorMessage(caught, "Could not save category"));
 		} finally {
 			setPending(false);
 		}
@@ -237,7 +243,7 @@ export default function Review() {
 			setNotice("Rule saved for future entries.");
 			invalidate();
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : "Could not save rule");
+			setError(errorMessage(caught, "Could not save rule"));
 		} finally {
 			setPending(false);
 		}
@@ -260,11 +266,7 @@ export default function Review() {
 			);
 			invalidate();
 		} catch (caught) {
-			setError(
-				caught instanceof Error
-					? caught.message
-					: "Could not review history",
-			);
+			setError(errorMessage(caught, "Could not review history"));
 		} finally {
 			setPending(false);
 		}

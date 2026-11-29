@@ -6,8 +6,8 @@ import { CategoryHistoryLimitError, CategoryMergeError, mergeCategory, renameCat
 const CategoryWrite = z.discriminatedUnion("action", [
  z.object({action:z.literal("insight-exclusion"),id:z.string().min(1).max(200),excluded:z.boolean()}).strict(),
  z.object({action:z.literal("create"),name:z.string().trim().min(1).max(50)}),
- z.object({action:z.literal("rename"),id:z.string().min(1).max(200),name:z.string().trim().min(1).max(50)}),
- z.object({action:z.literal("merge"),sourceId:z.string().min(1).max(200),targetId:z.string().min(1).max(200)}),
+ z.object({action:z.literal("rename"),id:z.string().min(1).max(200),name:z.string().trim().min(1).max(50)}).strict(),
+ z.object({action:z.literal("merge"),sourceId:z.string().min(1).max(200),targetId:z.string().min(1).max(200)}).strict(),
  z.object({action:z.literal("archive"),id:z.string().min(1).max(200),archived:z.boolean()}),
  z.object({action:z.literal("rule"),categoryId:z.string().min(1).max(200),pattern:z.string().trim().min(2).max(160),kind:z.enum(["merchant","description"]),sharedGroupConsent:z.literal(true)}),
  z.object({action:z.literal("delete-rule"),id:z.string().min(1).max(200)}),

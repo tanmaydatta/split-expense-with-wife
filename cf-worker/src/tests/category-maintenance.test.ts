@@ -162,13 +162,14 @@ describe("Category maintenance and history review", () => {
 		);
 		expect(merged.status).toBe(200);
 		const sidecars = await env.DB.prepare(
-			"SELECT category_id,review_state,confidence FROM record_categories WHERE group_id=? ORDER BY record_kind",
+			"SELECT category_id,review_state,confidence,source FROM record_categories WHERE group_id=? ORDER BY record_kind",
 		)
 			.bind(f.testGroupId)
 			.all<{
 				category_id: string;
 				review_state: string;
 				confidence: number | null;
+				source: string;
 			}>();
 		expect(sidecars.results).toHaveLength(2);
 		expect(
@@ -176,7 +177,8 @@ describe("Category maintenance and history review", () => {
 				(row) =>
 					row.category_id === "tgt" &&
 					row.review_state === "trusted" &&
-					row.confidence === null,
+					row.confidence === null &&
+					row.source === "manual",
 			),
 		).toBe(true);
 		const rules = await env.DB.prepare(
@@ -205,6 +207,24 @@ describe("Category maintenance and history review", () => {
 			recordCategories: 2,
 			rules: 1,
 		});
+		const auditCount = await env.DB.prepare(
+			"SELECT count(*) AS count FROM category_audit WHERE group_id=? AND action='merge'",
+		)
+			.bind(f.testGroupId)
+			.first<{ count: number }>();
+		expect(auditCount?.count).toBe(1);
+		const remerge = await request(
+			"categories",
+			{ action: "merge", sourceId: "src", targetId: "tgt" },
+			f.cookie,
+		);
+		expect(remerge.status).toBe(409);
+		const auditAfter = await env.DB.prepare(
+			"SELECT count(*) AS count FROM category_audit WHERE group_id=? AND action='merge'",
+		)
+			.bind(f.testGroupId)
+			.first<{ count: number }>();
+		expect(auditAfter?.count).toBe(1);
 		const after = await Promise.all([
 			env.DB.prepare(
 				"SELECT count(*) AS count FROM transactions WHERE group_id=? AND deleted IS NULL",
@@ -227,7 +247,7 @@ describe("Category maintenance and history review", () => {
 		expect(totalsAfter).toEqual(totalsBefore);
 	});
 
-	it("rejects self, unknown and archived merge targets", async () => {
+	it("rejects self, unknown, archived source and archived targets", async () => {
 		const f = await fixture();
 		const self = await request(
 			"categories",
@@ -252,6 +272,20 @@ describe("Category maintenance and history review", () => {
 			f.cookie,
 		);
 		expect(archived.status).toBe(409);
+		await env.DB.prepare(
+			"UPDATE group_categories SET archived_at=NULL WHERE id='tgt'",
+		).run();
+		await env.DB.prepare(
+			"UPDATE group_categories SET archived_at=? WHERE id='src'",
+		)
+			.bind(today())
+			.run();
+		const archivedSource = await request(
+			"categories",
+			{ action: "merge", sourceId: "src", targetId: "tgt" },
+			f.cookie,
+		);
+		expect(archivedSource.status).toBe(409);
 	});
 
 	it("flags only AI or uncategorised rows in range, idempotently", async () => {
@@ -289,6 +323,44 @@ describe("Category maintenance and history review", () => {
 			f.cookie,
 		);
 		expect(await outside.json()).toEqual({ flagged: 0, limit: 5000 });
+	});
+
+	it("leaves manually cleared rows alone and skips soft-deleted budgets", async () => {
+		const f = await fixture();
+		await env.DB.prepare(
+			"UPDATE record_categories SET category_id=NULL,source='manual',review_state='trusted' WHERE group_id=? AND record_kind='expense'",
+		)
+			.bind(f.testGroupId)
+			.run();
+		await env.DB.prepare(
+			"UPDATE record_categories SET source='ai' WHERE group_id=? AND record_kind='budget'",
+		)
+			.bind(f.testGroupId)
+			.run();
+		const first = await request(
+			"categories/review-history",
+			{ dateFrom: today(), dateTo: today() },
+			f.cookie,
+		);
+		expect(await first.json()).toEqual({ flagged: 1, limit: 5000 });
+		const manual = await env.DB.prepare(
+			"SELECT review_state FROM record_categories WHERE group_id=? AND record_kind='expense'",
+		)
+			.bind(f.testGroupId)
+			.first<{ review_state: string }>();
+		expect(manual?.review_state).toBe("trusted");
+
+		await env.DB.prepare(
+			"UPDATE budget_entries SET deleted='synthetic' WHERE budget_entry_id IN (SELECT record_id FROM record_categories WHERE group_id=? AND record_kind='budget')",
+		)
+			.bind(f.testGroupId)
+			.run();
+		const afterDelete = await request(
+			"categories/review-history",
+			{ dateFrom: today(), dateTo: today() },
+			f.cookie,
+		);
+		expect(await afterDelete.json()).toEqual({ flagged: 0, limit: 5000 });
 	});
 
 	it("enforces the cap and rejects an invalid request", async () => {

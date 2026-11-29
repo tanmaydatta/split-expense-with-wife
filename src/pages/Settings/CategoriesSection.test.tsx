@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "styled-components";
 import { theme } from "@/components/theme";
@@ -84,7 +84,11 @@ it("renames and merges categories with a confirmation", async () => {
 		}),
 	);
 	fireEvent.click(screen.getByRole("button", { name: "Merge Pets" }));
-	fireEvent.change(screen.getByLabelText("Merge Pets into"), {
+	const targetPicker = screen.getByLabelText("Merge Pets into");
+	expect(
+		within(targetPicker).queryByRole("option", { name: "Household movements" }),
+	).not.toBeInTheDocument();
+	fireEvent.change(targetPicker, {
 		target: { value: "animals" },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Merge category" }));
