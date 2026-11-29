@@ -1,5 +1,6 @@
 import CategoryInsights from "@/pages/CategoryInsights";
 import Reports from "@/pages/Reports";
+import Review from "@/pages/Reports/Review";
 import TransactionReview from "@/pages/BankImport/TransactionReview";
 import Sidebar from "@/components/Sidebar";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -152,6 +153,7 @@ function getPageTitle(path: string): string {
 	if (path === "/") return "Add Transaction";
 	if (path === "/transactions" || path === "/expenses") return "Transactions";
 	if (path === "/category-insights") return "Budget insights";
+	if (path === "/reports/review") return "Category review";
 	if (path === "/reports" || path.startsWith("/reports/")) return "Reports";
 	if (path === "/balances") return "Balances";
 	if (path === "/bills") return "Shared Bills";
@@ -278,6 +280,7 @@ function AppWrapper() {
 								/>
 								<Route path="/category-insights" element={<CategoryInsights />} />
 								<Route path="/reports" element={<Reports />} />
+								<Route path="/reports/review" element={<Review />} />
 								<Route path="/settings" element={<Settings />} />
 								<Route
 									path="/scheduled-actions"

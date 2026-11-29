@@ -45,6 +45,8 @@ export interface SpendingReportResponse {
 		categorised: number;
 		uncategorised: number;
 		count: number;
+		toReview?: number;
+		lowConfidence?: number;
 	};
 	categories: SpendingCategoryRow[];
 	merchants: Array<{ name: string; spend: number; count: number }>;

@@ -2,6 +2,7 @@ import { handleBudgetRename } from "./handlers/budget-rename";
 import { handleBudgetTransfer } from "./handlers/budget-transfers";
 import { handleLedgerList } from "./handlers/ledger";
 import { handleSpendingReport } from "./handlers/spending-report";
+import { handleSpendingReview } from "./handlers/spending-review";
 import { handleCategoryInsights } from "./handlers/category-insights";
 import { handleCategoryJobs } from "./handlers/category-jobs";
 import { handleCategories, handleRecordCategory } from "./handlers/categories";
@@ -224,6 +225,8 @@ async function handleBasicApiRoutes(
 			return await handleLedgerList(request, env);
 		case "spending_report":
 			return await handleSpendingReport(request, env);
+		case "spending_review":
+			return await handleSpendingReview(request, env);
 		case "transactions_list":
 			return await handleTransactionsList(request, env);
 		case "relink-data":

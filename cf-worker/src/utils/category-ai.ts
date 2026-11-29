@@ -14,7 +14,7 @@ export function genericCategoryInput(merchant: string, description: string): boo
  const genericMerchant=!m||/^(amazon|paypal|stripe)$/.test(m)||/\b(merchant|account|store|services)\b/.test(m);
  return /^(ignore|system:|output|return|choose)\b/.test(d)||(noDetail&&genericMerchant);
 }
-export function acceptedCategoryAnswer(response: unknown): string | undefined {
+export function acceptedCategoryAnswer(response: unknown): { category: string; confidence: number } | undefined {
  if(!response || typeof response!=="object")return undefined;
  const answer=(response as {answers?:{category?:{choice?:unknown;probabilities?:unknown}}}).answers?.category;
  if(typeof answer?.choice!=="string" || !Object.keys(CATEGORY_AI_CRITERIA).includes(answer.choice) || !answer.probabilities || typeof answer.probabilities!=="object")return undefined;
@@ -23,10 +23,10 @@ export function acceptedCategoryAnswer(response: unknown): string | undefined {
  const ranked=(scores as [string,number][]).sort((a,b)=>b[1]-a[1]);
  const sum=ranked.reduce((total,[,p])=>total+p,0);
  if(Math.abs(sum-1)>.02 || ranked[0][0]!==answer.choice || answer.choice==="uncategorised" || ranked[0][1]<.75 || ranked[0][1]-ranked[1][1]<.20)return undefined;
- return answer.choice;
+ return { category: answer.choice, confidence: Math.round(ranked[0][1] * 100) };
 }
 /** One bounded call, no retries, no prompt logging. AI errors cannot block a valid ledger save. */
-export async function classifyCategory(env: Env, merchant: string, description: string): Promise<string | undefined> {
+export async function classifyCategory(env: Env, merchant: string, description: string): Promise<{ category: string; confidence: number } | undefined> {
  if(String(env.CATEGORY_AI_ENABLED)!=="true" || !env.CATEGORY_AI)return undefined;
  merchant=merchant.slice(0,160);description=description.slice(0,255);
  if(genericCategoryInput(merchant,description))return undefined;

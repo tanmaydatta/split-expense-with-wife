@@ -1,7 +1,9 @@
 import type { LedgerListRequest, LedgerListResponse } from "./ledger";
 import type { SpendingReportRequest, SpendingReportResponse } from "./spending";
+import type { SpendingReviewRequest, SpendingReviewResponse } from "./review";
 export * from "./ledger";
 export * from "./spending";
+export * from "./review";
 export type UserFromAuth = {
     firstName: string;
     id: string;
@@ -374,6 +376,10 @@ export interface ApiEndpoints {
     "/spending_report": {
         request: SpendingReportRequest;
         response: SpendingReportResponse;
+    };
+    "/spending_review": {
+        request: SpendingReviewRequest;
+        response: SpendingReviewResponse;
     };
     "/category-insights": {
         request: CategoryInsightsRequest;

@@ -1,4 +1,4 @@
-import { resolveCategory, type CategoryDecision } from "./categories";
+import { resolveCategory, reviewStateFor, type CategoryDecision } from "./categories";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type {
@@ -334,6 +334,8 @@ export async function createSplitTransactionFromRequest(
 						? sql`(SELECT category_id FROM record_categories WHERE group_id=${groupId} AND record_kind=${category.linkedFrom.kind} AND record_id=${category.linkedFrom.id})`
 						: category.categoryId,
 					source: category.source,
+					confidence: category.confidence ?? null,
+					reviewState: reviewStateFor(category),
 				}),
 		});
 	const resultData: ScheduledActionResultData = {
@@ -474,6 +476,8 @@ export async function createBudgetEntryStatements(
 						? sql`(SELECT category_id FROM record_categories WHERE group_id=${budgetRequest.groupid} AND record_kind=${category.linkedFrom.kind} AND record_id=${category.linkedFrom.id})`
 						: category.categoryId,
 					source: category.source,
+					confidence: category.confidence ?? null,
+					reviewState: reviewStateFor(category),
 				}),
 		});
 

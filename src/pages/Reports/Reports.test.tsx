@@ -77,6 +77,33 @@ function renderView() {
 	);
 }
 
+it("links to the review queue when entries need review", () => {
+	render(
+		<MemoryRouter>
+			<ReportsView
+				data={{
+					...data,
+					coverage: { ...data.coverage, toReview: 3 },
+				}}
+				budgets={budgets}
+				currencies={["GBP", "USD"]}
+				value={scope}
+				view="household"
+				range="6M"
+				onScopeChange={jest.fn()}
+				onViewChange={jest.fn()}
+				onRangeChange={jest.fn()}
+			/>
+		</MemoryRouter>,
+	);
+	expect(screen.getByRole("link", { name: "Review 3" })).toHaveAttribute(
+		"href",
+		expect.stringContaining(
+			"/reports/review?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP",
+		),
+	);
+});
+
 it("shows Spent, Funded and Left with a previous-period delta and coverage", () => {
 	renderView();
 	expect(screen.getByRole("heading", { name: "Spent" })).toBeInTheDocument();
