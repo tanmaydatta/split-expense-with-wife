@@ -108,6 +108,15 @@ function Sidebar({ onNavigate }: SidebarProps): JSX.Element {
 			</SidebarItem>
 			<SidebarItem
 				type="button"
+				$active={isActive("/reports")}
+				aria-current={isActive("/reports") ? "page" : undefined}
+				onClick={() => handleNavigate("/reports")}
+				data-test-id="sidebar-reports"
+			>
+				Reports
+			</SidebarItem>
+			<SidebarItem
+				type="button"
 				$active={isActive("/category-insights")}
 				aria-current={isActive("/category-insights") ? "page" : undefined}
 				onClick={() => handleNavigate("/category-insights")}
