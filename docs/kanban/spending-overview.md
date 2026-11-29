@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T2, T3, T4, T5, T6, T7 | - | - | T1 |
+| T3, T4, T5, T6, T7 | - | T2 | T1 |
 
 ## Current focus
 
-**T1 done** - [PR #156](https://github.com/tanmaydatta/split-expense-with-wife/pull/156). 12/12 focused, ledger 14/14, full worker suite 451 passed / 8 skipped, tsc and biome clean. Next: T2 (Reports shell and headline), stacked on this branch.
+**T2 - Reports shell and headline** (`feat/reports-headline`): RTL 5/5, full frontend 107 passed / 2 skipped, tsc and ESLint clean. Independent review before the PR.
 
 ## Tasks
 
