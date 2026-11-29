@@ -129,7 +129,15 @@ export function Headline({
 					</span>
 				</div>
 				{toReview > 0 ? (
-					<Link className="reports-review-link" to="/reports/review">
+					<Link
+						className="reports-review-link"
+						to={`/reports/review?${new URLSearchParams({
+							dateFrom: data.dateFrom,
+							dateTo: data.dateTo,
+							currency: data.currency,
+							...(data.budgetId ? { budget: data.budgetId } : {}),
+						}).toString()}`}
+					>
 						Review {toReview}
 					</Link>
 				) : (

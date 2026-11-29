@@ -98,7 +98,9 @@ it("links to the review queue when entries need review", () => {
 	);
 	expect(screen.getByRole("link", { name: "Review 3" })).toHaveAttribute(
 		"href",
-		"/reports/review",
+		expect.stringContaining(
+			"/reports/review?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP",
+		),
 	);
 });
 

@@ -38,6 +38,8 @@ interface ReviewRow {
 	confidence: number | null;
 	review_state: string | null;
 	version: number;
+	total_count: number;
+	total_amount: number;
 }
 
 export async function handleSpendingReview(
@@ -105,7 +107,8 @@ export async function handleSpendingReview(
 				substr(l.timestamp, 1, 10) AS date, l.description, ABS(l.amount) AS amount,
 				l.currency, rc.category_id AS category_id, c.name AS category_name,
 				rc.source AS source, rc.confidence AS confidence,
-				rc.review_state AS review_state, COALESCE(rc.version, 0) AS version
+				rc.review_state AS review_state, COALESCE(rc.version, 0) AS version,
+				COUNT(*) OVER() AS total_count, SUM(ABS(l.amount)) OVER() AS total_amount
 			FROM (${arms.map((arm) => arm.query).join(" UNION ALL ")}) AS l
 			LEFT JOIN record_categories rc
 				ON rc.group_id = ?
@@ -114,8 +117,8 @@ export async function handleSpendingReview(
 			LEFT JOIN group_categories c ON c.group_id = rc.group_id AND c.id = rc.category_id
 			WHERE replace(substr(l.timestamp, 1, 19), 'T', ' ') <= ?
 				AND (
-					rc.category_id IS NULL
-					OR rc.review_state IN ('suggested', 'needs_review')
+					COALESCE(rc.review_state, 'needs_review') <> 'trusted'
+					OR (rc.category_id IS NOT NULL AND c.id IS NULL)
 				)
 			ORDER BY ABS(l.amount) DESC, l.id
 			LIMIT 101
@@ -128,7 +131,8 @@ export async function handleSpendingReview(
 			)
 			.all<ReviewRow>();
 		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one bounded row mapping normalizes review metadata for at most 100 rows.
-		const rows = (result.results ?? []).slice(0, 100).map((row) => ({
+		const sourceRows = result.results ?? [];
+		const rows = sourceRows.slice(0, 100).map((row) => ({
 			recordKind: row.kind === "purchase" ? "expense" : "budget",
 			recordId: row.record_id,
 			date: row.date,
@@ -148,12 +152,10 @@ export async function handleSpendingReview(
 		})) satisfies SpendingReviewRow[];
 		const response: SpendingReviewResponse = {
 			rows,
-			total: rows.length,
+			total: sourceRows[0]?.total_count ?? 0,
 			toReviewAmount:
 				Math.round(
-					(rows.reduce((total, row) => total + row.amount, 0) +
-						Number.EPSILON) *
-						100,
+					(Number(sourceRows[0]?.total_amount ?? 0) + Number.EPSILON) * 100,
 				) / 100,
 		};
 		return createJsonResponse(

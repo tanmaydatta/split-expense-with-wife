@@ -161,9 +161,8 @@ function aggregate(rows: ReportRow[], firstName: string, uniqueName: boolean) {
 			: "Uncategorised";
 		if (categoryId) totals.categorised += spend;
 		if (
-			!categoryId ||
-			row.review_state === "suggested" ||
-			row.review_state === "needs_review"
+			(row.review_state ?? "needs_review") !== "trusted" ||
+			(row.category_id !== null && !row.category_name)
 		)
 			totals.toReview += 1;
 		if (row.confidence !== null && row.confidence < 85)

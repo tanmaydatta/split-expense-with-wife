@@ -334,6 +334,23 @@ npx wrangler secret list -e prod
 - **API Responses**: Conditional caching for appropriate endpoints
 - **Database Queries**: Application-level caching for expensive operations
 
+## Category review release (migration 0036)
+
+Merging to `main` triggers the Cloudflare Workers Builds deploy, so apply the
+additive category-review migration **before** merging. The worker writes
+`record_categories.confidence`/`review_state` on every category save; old code
+ignores the columns, but new code cannot save without them.
+
+```bash
+yarn wrangler d1 migrations apply splitexpense -e prod --remote
+yarn wrangler d1 migrations list splitexpense -e prod --remote
+```
+
+Confirm `0036_record_category_review.sql` is applied, the pending list is empty,
+and `/health` passes. Stop if the applied set differs or D1 reports an error. Do
+not merge while the pending list still contains 0036.
+
+
 ## Shared-bills release and rollback runbook
 
 ### Before the first merge

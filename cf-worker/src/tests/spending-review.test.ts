@@ -158,6 +158,22 @@ describe("Spending review API", () => {
 			f.cookie,
 		);
 		expect(saved.status).toBe(200);
+		const linked = await env.DB.prepare(
+			"SELECT budget_entry_id FROM expense_budget_links WHERE transaction_id = ? AND group_id = ?",
+		)
+			.bind(purchase.recordId, f.testGroupId)
+			.first<{ budget_entry_id: string }>();
+		const sidecars = await env.DB.prepare(
+			"SELECT review_state, confidence FROM record_categories WHERE group_id = ? AND ((record_kind = 'expense' AND record_id = ?) OR (record_kind = 'budget' AND record_id = ?))",
+		)
+			.bind(f.testGroupId, purchase.recordId, linked?.budget_entry_id)
+			.all<{ review_state: string; confidence: number | null }>();
+		expect(sidecars.results.length).toBeGreaterThan(0);
+		expect(
+			sidecars.results.every(
+				(row) => row.review_state === "trusted" && row.confidence === null,
+			),
+		).toBe(true);
 
 		const after = (await (
 			await request(
@@ -180,6 +196,50 @@ describe("Spending review API", () => {
 		).json()) as SpendingReportResponse;
 		expect(report.coverage.toReview).toBe(2);
 		expect(report.coverage.lowConfidence).toBe(25);
+	});
+
+	it("saving Uncategorised clears a suggested row", async () => {
+		const f = await fixture();
+		await seed(f);
+		const review = await request(
+			"spending_review",
+			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		const queue = (await review.json()) as SpendingReviewResponse;
+		const split = queue.rows.find((row) => row.amount === 25);
+		expect(split?.recordKind).toBe("expense");
+		const saved = await request(
+			"record-category",
+			{
+				kind: "expense",
+				id: split?.recordId,
+				categoryId: null,
+				version: split?.version,
+			},
+			f.cookie,
+		);
+		expect(saved.status).toBe(200);
+
+		const after = (await (
+			await request(
+				"spending_review",
+				{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+				f.cookie,
+			)
+		).json()) as SpendingReviewResponse;
+		expect(after.rows.some((row) => row.recordId === split?.recordId)).toBe(
+			false,
+		);
+		const report = (await (
+			await request(
+				"spending_report",
+				{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+				f.cookie,
+			)
+		).json()) as SpendingReportResponse;
+		expect(report.coverage.toReview).toBe(2);
+		expect(report.coverage.lowConfidence).toBe(0);
 	});
 
 	it("rejects a stale review version", async () => {
