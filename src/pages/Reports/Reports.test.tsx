@@ -69,8 +69,10 @@ function renderView() {
 			currencies={["GBP", "USD"]}
 			value={scope}
 			view="household"
+			range="6M"
 			onScopeChange={jest.fn()}
 			onViewChange={jest.fn()}
+			onRangeChange={jest.fn()}
 		/>,
 	);
 }
@@ -97,8 +99,10 @@ function ViewHarness() {
 			currencies={["GBP", "USD"]}
 			value={scope}
 			view={view}
+			range="6M"
 			onScopeChange={jest.fn()}
 			onViewChange={setView}
+			onRangeChange={jest.fn()}
 		/>
 	);
 }

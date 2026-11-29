@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
 	Bar,
 	BarChart,
@@ -11,7 +11,7 @@ import {
 import type { SpendingReportResponse } from "split-expense-shared-types";
 import { Surface, UiButton } from "@/components/ui";
 import { useSpendingReport } from "@/hooks/useSpendingReport";
-import { todayUtc } from "./period";
+import { todayUtc, type SpendingView } from "./period";
 
 export type TrendRange = "6M" | "1Y" | "All";
 const rangeMonths: Record<TrendRange, number> = { "6M": 6, "1Y": 12, All: 12 };
@@ -52,6 +52,19 @@ function monthLabel(key: string): string {
 	}).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
+export function isCompleteMonth(
+	month: string,
+	dateTo: string,
+	now = new Date(),
+): boolean {
+	const [year, monthNumber] = month.split("-").map(Number);
+	const end = new Date(Date.UTC(year, monthNumber, 0))
+		.toISOString()
+		.slice(0, 10);
+	const cutoff = dateTo < todayUtc(now) ? dateTo : todayUtc(now);
+	return end <= cutoff;
+}
+
 function categoryName(data: SpendingReportResponse, key: string): string {
 	if (key === "uncategorised") return "Uncategorised";
 	return (
@@ -63,11 +76,10 @@ function categoryName(data: SpendingReportResponse, key: string): string {
 export function trendCallout(
 	data: SpendingReportResponse,
 	dateTo: string,
+	now = new Date(),
 ): string | null {
-	const currentMonth = dateTo.slice(0, 7);
-	const soFar = dateTo >= todayUtc();
-	const complete = data.months.filter(
-		(month) => !soFar || month.month !== currentMonth,
+	const complete = data.months.filter((month) =>
+		isCompleteMonth(month.month, dateTo, now),
 	);
 	if (complete.length < 4) return null;
 	const latest = complete[complete.length - 1];
@@ -93,16 +105,22 @@ export function trendCallout(
 	return `${name} is ${best.diff > 0 ? "up" : "down"} ${money(Math.abs(best.diff), data.currency)}${percent === null ? "" : ` (${Math.abs(percent)}%)`} in ${month} vs the 3-month average.`;
 }
 
+// eslint-disable-next-line max-lines-per-function -- The band keeps its range controls, chart, legend, accessible totals and callout in one query boundary.
 export function Trends({
 	currency,
 	budgetId,
 	dateTo,
+	range,
+	onRangeChange,
+	view = "household",
 }: {
 	currency: string;
 	budgetId?: string;
 	dateTo: string;
+	range: TrendRange;
+	onRangeChange: (range: TrendRange) => void;
+	view?: SpendingView;
 }) {
-	const [range, setRange] = useState<TrendRange>("6M");
 	const query = useSpendingReport({
 		dateFrom: startFor(dateTo, rangeMonths[range]),
 		dateTo,
@@ -110,8 +128,12 @@ export function Trends({
 		...(budgetId ? { budgetId } : {}),
 	});
 	const data = query.data;
-	const currentMonth = dateTo.slice(0, 7);
-	const soFar = dateTo >= todayUtc();
+	const currentMonth = todayUtc().slice(0, 7);
+	const lastMonth = data?.months[data.months.length - 1];
+	const latestIncomplete = lastMonth
+		? !isCompleteMonth(lastMonth.month, dateTo)
+		: false;
+	const incomplete = (month: string) => !isCompleteMonth(month, dateTo);
 	const totals = useMemo(() => {
 		const values = new Map<string, number>();
 		for (const month of data?.months ?? [])
@@ -131,10 +153,9 @@ export function Trends({
 			: []),
 	];
 	const chartData = (data?.months ?? []).map((month) => ({
-		month:
-			month.month === currentMonth && soFar
-				? `${monthLabel(month.month)}*`
-				: monthLabel(month.month),
+		month: incomplete(month.month)
+			? `${monthLabel(month.month)}*`
+			: monthLabel(month.month),
 		...Object.fromEntries(
 			topKeys.map((key, index) => [`c${index}`, month.byCategory[key] ?? 0]),
 		),
@@ -145,6 +166,8 @@ export function Trends({
 	}));
 	const empty = !data || data.months.length === 0;
 	const callout = data ? trendCallout(data, dateTo) : null;
+	const tooLarge =
+		(query.error as { statusCode?: number } | null)?.statusCode === 422;
 
 	return (
 		<Surface className="reports-trends">
@@ -158,13 +181,18 @@ export function Trends({
 							$tone={range === option ? "primary" : "neutral"}
 							aria-pressed={range === option}
 							title={option === "All" ? "Up to 12 months" : undefined}
-							onClick={() => setRange(option)}
+							onClick={() => onRangeChange(option)}
 						>
 							{option}
 						</UiButton>
 					))}
 				</div>
 			</div>
+			{view === "mine" && (
+				<p className="reports-help">
+					Household spend — monthly my-share is not available yet.
+				</p>
+			)}
 			{query.isLoading ? (
 				<p role="status">Loading monthly trend…</p>
 			) : query.isError ? (
@@ -174,9 +202,15 @@ export function Trends({
 							? query.error.message
 							: "Could not load the monthly trend"}
 					</p>
-					<UiButton type="button" onClick={() => query.refetch()}>
-						Try again
-					</UiButton>
+					{tooLarge ? (
+						<p className="reports-help">
+							This range is too large. Choose 6M and try again.
+						</p>
+					) : (
+						<UiButton type="button" onClick={() => query.refetch()}>
+							Try again
+						</UiButton>
+					)}
 				</>
 			) : empty ? (
 				<p className="reports-help">No monthly spend yet.</p>
@@ -190,7 +224,11 @@ export function Trends({
 						<ResponsiveContainer width="100%" height={280}>
 							<BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
 								<CartesianGrid strokeDasharray="3 3" vertical={false} />
-								<XAxis dataKey="month" tick={{ fontSize: 12 }} />
+								<XAxis
+									dataKey="month"
+									tick={{ fontSize: 12 }}
+									interval="preserveStartEnd"
+								/>
 								<YAxis width={64} tick={{ fontSize: 12 }} />
 								<Tooltip
 									formatter={(value: number) => money(value, currency)}
@@ -220,10 +258,33 @@ export function Trends({
 							</li>
 						))}
 					</ul>
-					{soFar && <p className="reports-help">Current month is so far.</p>}
+					<details className="reports-trends-months">
+						<summary>Monthly totals</summary>
+						<ul>
+							{(data?.months ?? []).map((month) => (
+								<li key={month.month}>
+									{monthLabel(month.month)} · {money(month.spend, currency)}
+								</li>
+							))}
+						</ul>
+					</details>
+					{latestIncomplete && (
+						<p className="reports-help">
+							{lastMonth?.month === currentMonth
+								? "Current month is so far."
+								: "Latest month is incomplete."}
+						</p>
+					)}
+					{range === "All" && (
+						<p className="reports-help">
+							Showing up to 12 months — report limit.
+						</p>
+					)}
 					{callout && <p className="reports-trends-callout">{callout}</p>}
 					<p className="reports-help">
-						Top categories: {series.map((item) => item.name).join(", ")}.
+						{series.length > 0
+							? `Top categories: ${series.map((item) => item.name).join(", ")}.`
+							: "No categories to chart."}
 					</p>
 				</>
 			)}
