@@ -21,6 +21,13 @@ export interface RawLedgerRow {
 	metadata: string | null;
 }
 
+/** Exclusive upper bound for an inclusive YYYY-MM-DD date. */
+function nextDay(value: string): string {
+	const date = new Date(`${value}T00:00:00.000Z`);
+	date.setUTCDate(date.getUTCDate() + 1);
+	return date.toISOString().slice(0, 10);
+}
+
 export function buildPurchaseArm(groupId: string, f: LedgerListRequest) {
 	let sql = `
 		SELECT
@@ -55,8 +62,8 @@ export function buildPurchaseArm(groupId: string, f: LedgerListRequest) {
 		params.push(f.dateFrom);
 	}
 	if (f.dateTo) {
-		sql += " AND t.created_at <= ?";
-		params.push(f.dateTo);
+		sql += " AND t.created_at < ?";
+		params.push(nextDay(f.dateTo));
 	}
 	if (f.budgetId) {
 		sql += " AND t.transaction_id IN (SELECT ebl.transaction_id FROM expense_budget_links ebl JOIN budget_entries be ON be.budget_entry_id = ebl.budget_entry_id WHERE ebl.group_id = ? AND be.budget_id = ?)";
@@ -117,12 +124,15 @@ export function buildBudgetAdjustmentArm(
 		params.push(f.dateFrom);
 	}
 	if (f.dateTo) {
-		sql += " AND be.added_time <= ?";
-		params.push(f.dateTo);
+		sql += " AND be.added_time < ?";
+		params.push(nextDay(f.dateTo));
 	}
 	if (f.budgetId) {
 		sql += " AND be.budget_id = ?";
 		params.push(f.budgetId);
+	}
+	if (f.spendingOnly) {
+		sql += " AND be.amount < 0";
 	}
 	if (f.categoryId) {
 		if (f.categoryId === "uncategorised") {
@@ -174,8 +184,8 @@ export function buildTransferArm(groupId: string, f: LedgerListRequest) {
 		params.push(f.dateFrom);
 	}
 	if (f.dateTo) {
-		sql += " AND bt.added_time <= ?";
-		params.push(f.dateTo);
+		sql += " AND bt.added_time < ?";
+		params.push(nextDay(f.dateTo));
 	}
 	if (f.budgetId) {
 		sql += " AND (bt.source_budget_id = ? OR bt.destination_budget_id = ?)";
@@ -194,7 +204,7 @@ export function selectActiveArms(groupId: string, f: LedgerListRequest) {
 	if (!f.kinds || f.kinds.includes("budget_adjustment")) {
 		arms.push(buildBudgetAdjustmentArm(groupId, f));
 	}
-	if (!f.categoryId && (!f.kinds || f.kinds.includes("transfer"))) {
+	if (!f.categoryId && !f.spendingOnly && (!f.kinds || f.kinds.includes("transfer"))) {
 		arms.push(buildTransferArm(groupId, f));
 	}
 

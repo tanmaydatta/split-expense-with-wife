@@ -69,11 +69,11 @@ it("lists included categories with exact drilldown links and prior-period deltas
 	renderBreakdown();
 	expect(screen.getByRole("link", { name: "Groceries" })).toHaveAttribute(
 		"href",
-		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&categoryId=grocery",
+		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&categoryId=grocery&spendingOnly=1",
 	);
 	expect(screen.getByRole("link", { name: "Uncategorised" })).toHaveAttribute(
 		"href",
-		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&categoryId=uncategorised",
+		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&categoryId=uncategorised&spendingOnly=1",
 	);
 	expect(screen.getByText("+£100.00 vs previous")).toBeInTheDocument();
 	expect(screen.getByText("no change vs previous")).toBeInTheDocument();
@@ -105,12 +105,50 @@ it("switches to merchants and links them to the ledger search", () => {
 	fireEvent.click(screen.getByRole("button", { name: "Merchants" }));
 	expect(screen.getByRole("link", { name: "Tesco" })).toHaveAttribute(
 		"href",
-		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&q=Tesco",
+		"/transactions?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP&budget=house&q=Tesco&spendingOnly=1",
 	);
 	expect(screen.getByRole("button", { name: "Merchants" })).toHaveAttribute(
 		"aria-pressed",
 		"true",
 	);
+});
+
+it("encodes merchant names in the ledger search", () => {
+	render(
+		<MemoryRouter>
+			<Breakdown
+				data={{ ...data, merchants: [{ name: "Tesco & Co", spend: 500, count: 3 }] }}
+				mode="merchants"
+				onModeChange={jest.fn()}
+			/>
+		</MemoryRouter>,
+	);
+	expect(screen.getByRole("link", { name: "Tesco & Co" })).toHaveAttribute(
+		"href",
+		expect.stringContaining("q=Tesco+%26+Co&spendingOnly=1"),
+	);
+});
+
+it("always shows an uncategorised row when there is spend", () => {
+	render(
+		<MemoryRouter>
+			<Breakdown
+				data={{
+					...data,
+					categories: data.categories.filter(
+						(category) => category.id !== null,
+					),
+				}}
+				mode="categories"
+				onModeChange={jest.fn()}
+			/>
+		</MemoryRouter>,
+	);
+	expect(screen.getByRole("link", { name: "Uncategorised" })).toHaveAttribute(
+		"href",
+		expect.stringContaining("categoryId=uncategorised"),
+	);
+	expect(screen.getByText("£0.00")).toBeInTheDocument();
 });
 
 it("shows an empty state when there is no spend", () => {

@@ -117,7 +117,7 @@ export interface SpendingReportResponse {
 **Branch:** `feat/reports-breakdown` (on top of Task 2)
 **Deliverable:** the "On what" band with Categories/Merchants, uncategorised row, exclusion line, delta, and drilldown.
 
-**Interfaces:** `Breakdown({ data, mode, onModeChange })`. Drilldown URL uses existing ledger filters: `/transactions?categoryId=<id>&dateFrom=<from>&dateTo=<to>&currency=<code>` plus `budget=<id>` when a single budget is selected. Uncategorised links with `categoryId` omitted; a dedicated uncategorised filter is not added in this task.
+**Interfaces:** `Breakdown({ data, mode, onModeChange })`. Drilldown URL uses existing ledger filters: `/transactions?categoryId=<id|uncategorised>&dateFrom=<from>&dateTo=<to>&currency=<code>&spendingOnly=1` plus `budget=<id>` when a single budget is selected. The ledger treats `uncategorised` as a reserved sentinel and `spendingOnly` as a sign guard so the drilldown matches the report amount.
 
 - [ ] **Step 1: Write failing tests** in `src/pages/Reports/Breakdown.test.tsx`: categories sorted by spend; share percentages sum to 100; delta sign/format; uncategorised visible; excluded category shown in the separate line and still in the headline; merchant mode groups and sorts; drilldown URL exact.
 - [ ] **Step 2: Run** the focused test; verify it fails.
@@ -217,7 +217,8 @@ POST /categories/review-history { dateFrom: string; dateTo: string; limit?: numb
 - **Negative-amount purchases** are counted at magnitude as spend in v1; the refund/flow-override follow-up owns the reversal semantics.
 - **Cash-flow / income statement.** Out of scope until the household actually logs income.
 - **Temporary exclusions parity.** `/reports` does not accept the old `exclude` params in this stack; Task 7 keeps the legacy Insights page for those URLs.
-- **Merchant normalisation beyond trim/lowercase.** v1 groups by description; a merchant table is a later improvement.
+- **Merchant normalisation beyond trim/lowercase.** v1 groups by description and the merchant drilldown uses the ledger's substring search (`q`), so a merchant name can match similar descriptions. Exact merchant identity is a later improvement.
+- **A visible budget chip on Transactions.** The budget drilldown is now a first-class filter that counts toward active filters and is removed by Clear, but it has no removable chip yet.
 - **Receipts, account reconciliation, Plaid review changes.** Untouched.
 
 ## Self-Review

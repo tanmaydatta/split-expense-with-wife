@@ -39,6 +39,7 @@ function ledgerUrl(
 	if (options.categoryId === null) params.set("categoryId", "uncategorised");
 	else if (options.categoryId) params.set("categoryId", options.categoryId);
 	if (options.merchant) params.set("q", options.merchant);
+	params.set("spendingOnly", "1");
 	return `/transactions?${params.toString()}`;
 }
 
@@ -65,6 +66,7 @@ function CategoryRow({
 	data: SpendingReportResponse;
 	color: string;
 }) {
+	const change = delta(category.spend, category.previousSpend, data.currency);
 	return (
 		<li className="reports-breakdown-row">
 			<div className="reports-breakdown-main">
@@ -85,11 +87,7 @@ function CategoryRow({
 			<small>
 				{category.count} {category.count === 1 ? "entry" : "entries"}
 				{" · "}
-				<span
-					className={`reports-delta-${delta(category.spend, category.previousSpend, data.currency).tone}`}
-				>
-					{delta(category.spend, category.previousSpend, data.currency).text}
-				</span>
+				<span className={`reports-delta-${change.tone}`}>{change.text}</span>
 			</small>
 		</li>
 	);
@@ -107,6 +105,21 @@ export function Breakdown({
 	const included = data.categories.filter((category) => !category.excluded);
 	const excluded = data.categories.filter((category) => category.excluded);
 	const total = data.totals.spend;
+	const categoryRows =
+		total > 0 && !included.some((category) => category.id === null)
+			? [
+					...included,
+					{
+						id: null,
+						name: "Uncategorised",
+						spend: 0,
+						share: 0,
+						previousSpend: null,
+						count: 0,
+						excluded: false,
+					},
+				]
+			: included;
 	const merchantShare = (spend: number) =>
 		total > 0 ? (spend / total) * 100 : 0;
 	return (
@@ -137,7 +150,7 @@ export function Breakdown({
 					<p className="reports-help">No spend in this period.</p>
 				) : (
 					<ul className="reports-breakdown-list">
-						{included.map((category, index) => (
+						{categoryRows.map((category, index) => (
 							<CategoryRow
 								key={category.id ?? "uncategorised"}
 								category={category}
@@ -175,7 +188,7 @@ export function Breakdown({
 					))}
 				</ul>
 			)}
-			{excluded.length > 0 && (
+			{mode === "categories" && excluded.length > 0 && (
 				<section className="reports-excluded">
 					<h3>Excluded from this breakdown</h3>
 					<p className="reports-help">
@@ -194,6 +207,12 @@ export function Breakdown({
 						))}
 					</ul>
 				</section>
+			)}
+			{mode === "merchants" && excluded.length > 0 && (
+				<p className="reports-help">
+					Merchant totals include spend from excluded categories. Switch to
+					Categories to separate them.
+				</p>
 			)}
 		</Surface>
 	);
