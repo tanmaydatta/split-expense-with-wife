@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T6, T7 | - | T5 | T1, T2, T3, T4 |
+| T6, T7 | - | - | T1, T2, T3, T4, T5 |
 
 ## Current focus
 
-**T5 - Category confidence and review loop** (`feat/category-review`): migration 0036, `/spending_review`, `/reports/review`, inline fixes and description rules. Worker 455 passed / 8 skipped, frontend 132 passed / 2 skipped, tsc and lint clean. Independent review before the PR.
+**T5 done** - [PR #161](https://github.com/tanmaydatta/split-expense-with-wife/pull/161), stacked on T4. Worker 455 passed / 8 skipped, frontend 130 passed / 2 skipped. Next: T6 (history cleanup, merge and rename), stacked on this branch.
 
 ## Tasks
 
@@ -23,7 +23,7 @@
 | task_0002 | T2 - Reports shell and headline | `feat/reports-headline` | `/reports` scope bar + Spent / Funded / Left + household/my-share | RTL + full tests + lint -> review -> PR #157 |
 | task_0003 | T3 - Category and merchant breakdown | `feat/reports-breakdown` | Categories/Merchants, uncategorised, exclusions line, drilldown | RTL + full tests + lint -> review -> PR #159 |
 | task_0004 | T4 - Reports monthly trend | `feat/reports-trends` | 6M/1Y/All stack, "so far", one change callout | RTL + full tests + lint -> review -> PR #160 |
-| task_0005 | T5 - Category confidence and review loop | `feat/category-review` | Migration 0036, `/spending_review`, `/reports/review`, one-tap rule | worker + frontend tests + lint -> review -> PR |
+| task_0005 | T5 - Category confidence and review loop | `feat/category-review` | Migration 0036, `/spending_review`, `/reports/review`, one-tap rule | worker + frontend tests + lint -> review -> PR #161 |
 | task_0006 | T6 - History cleanup, merge and rename | `feat/category-history-cleanup` | Migration 0037, audit, bounded history pass, Settings controls | worker + frontend tests + lint -> review -> PR |
 | task_0007 | T7 - Reports cutover and docs | `feat/reports-cutover` | Redirects, sidebar, Budget Detail summary, E2E, docs | E2E + full tests + lint -> review -> PR |
 
