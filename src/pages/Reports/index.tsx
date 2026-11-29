@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSelector } from "react-redux";
 import { useSearchParams } from "react-router-dom";
 import type {
@@ -12,6 +13,7 @@ import {
 	UiPageTitle,
 } from "@/components/ui";
 import { useSpendingReport } from "@/hooks/useSpendingReport";
+import { Breakdown, type BreakdownMode } from "./Breakdown";
 import { Headline } from "./Headline";
 import { ScopeBar, type ReportScope } from "./ScopeBar";
 import { resolvePeriod, type SpendingView } from "./period";
@@ -58,15 +60,7 @@ function ReportsShell({
 	);
 }
 
-export function ReportsView({
-	data,
-	budgets,
-	currencies,
-	value,
-	view,
-	onScopeChange,
-	onViewChange,
-}: {
+export function ReportsView(props: {
 	data: SpendingReportResponse;
 	budgets: GroupBudgetData[];
 	currencies: string[];
@@ -75,14 +69,24 @@ export function ReportsView({
 	onScopeChange: (next: ReportUpdate) => void;
 	onViewChange: (view: SpendingView) => void;
 }) {
+	const [mode, setMode] = useState<BreakdownMode>("categories");
 	return (
 		<ReportsShell
-			budgets={budgets}
-			currencies={currencies}
-			value={value}
-			onScopeChange={onScopeChange}
+			budgets={props.budgets}
+			currencies={props.currencies}
+			value={props.value}
+			onScopeChange={props.onScopeChange}
 		>
-			<Headline data={data} view={view} onViewChange={onViewChange} />
+			<Headline
+				data={props.data}
+				view={props.view}
+				onViewChange={props.onViewChange}
+			/>
+			<Breakdown
+				data={props.data}
+				mode={mode}
+				onModeChange={setMode}
+			/>
 		</ReportsShell>
 	);
 }

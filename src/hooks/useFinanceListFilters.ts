@@ -10,10 +10,16 @@ export const filterKeys = [
 	"maxAmount",
 	"currency",
  "categoryId",
+	"budget",
+	"spendingOnly",
 	"direction",
 	"sort",
 ] as const;
-export type ListFilters = FinanceListFilters & { direction?: string };
+export type ListFilters = FinanceListFilters & {
+	direction?: string;
+	budget?: string;
+	spendingOnly?: string;
+};
 
 export function useFinanceListFilters(directions: string[]) {
 	const [params, setParams] = useSearchParams();

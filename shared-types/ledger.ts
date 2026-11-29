@@ -9,6 +9,7 @@ export interface LedgerListRequest {
 	currency?: string;
 	budgetId?: string;
 	categoryId?: string;
+	spendingOnly?: boolean;
 	kinds?: Array<LedgerRowKind>;
 }
 

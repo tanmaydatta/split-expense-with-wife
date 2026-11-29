@@ -108,6 +108,8 @@ function useTransactionsPage() {
 			dateTo: filterState.filters.dateTo,
 			currency: filterState.filters.currency,
 			categoryId: filterState.filters.categoryId,
+			budgetId: filterState.filters.budget,
+			spendingOnly: filterState.filters.spendingOnly === "1" || undefined,
 			limit: 25,
 		}),
 		[
@@ -116,6 +118,8 @@ function useTransactionsPage() {
 			filterState.filters.dateTo,
 			filterState.filters.currency,
 			filterState.filters.categoryId,
+			filterState.filters.budget,
+			filterState.filters.spendingOnly,
 		],
 	);
 

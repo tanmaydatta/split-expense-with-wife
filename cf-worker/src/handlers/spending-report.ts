@@ -205,13 +205,13 @@ async function loadRows(
 		buildPurchaseArm(groupId, {
 			currency: input.currency,
 			dateFrom: from,
-			dateTo: addDays(to, 1),
+			dateTo: to,
 			...(input.budgetId ? { budgetId: input.budgetId } : {}),
 		}),
 		buildBudgetAdjustmentArm(groupId, {
 			currency: input.currency,
 			dateFrom: from,
-			dateTo: addDays(to, 1),
+			dateTo: to,
 			...(input.budgetId ? { budgetId: input.budgetId } : {}),
 		}),
 	];

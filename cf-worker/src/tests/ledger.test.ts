@@ -227,6 +227,31 @@ describe("Unified Ledger API", () => {
 		);
 	});
 
+	it("includes the whole dateTo day for purchases and adjustments", async () => {
+		const f = await fixture();
+		const day = "2026-03-01";
+		await env.DB.prepare(
+			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind("tx-day", "Same day", 12, "GBP", f.testGroupId, `${day} 12:00:00`)
+			.run();
+		await env.DB.prepare(
+			"INSERT INTO budget_entries (budget_entry_id, description, amount, currency, budget_id, added_time) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind("be-day", "Same day budget", -7, "GBP", f.budgetIds.house, `${day} 12:00:00`)
+			.run();
+
+		const res = await callLedgerList(
+			{ dateFrom: day, dateTo: day },
+			f.cookie,
+		);
+		const data = (await res.json()) as LedgerListResponse;
+		expect(data.rows.map((row) => row.id).sort()).toEqual([
+			"be:be-day",
+			"tx:tx-day",
+		]);
+	});
+
 	it("preserves visibility of a transfer even if one budget is archived", async () => {
 		const f = await fixture();
 
@@ -474,6 +499,39 @@ describe("Unified Ledger API", () => {
 		const catData = (await catRes.json()) as LedgerListResponse;
 		expect(catData.rows).toHaveLength(1);
 		expect(catData.rows[0].id).toBe("tx:tx-gbp-1");
+
+		const uncatRes = await callLedgerList(
+			{ categoryId: "uncategorised" },
+			f.cookie,
+		);
+		const uncatData = (await uncatRes.json()) as LedgerListResponse;
+		expect(uncatData.rows).toHaveLength(1);
+		expect(uncatData.rows[0].id).toBe("tx:tx-usd-1");
+
+		await env.DB.prepare(
+			"INSERT INTO budget_entries (budget_entry_id, description, amount, currency, budget_id, added_time) VALUES (?, ?, ?, ?, ?, ?)",
+		)
+			.bind(
+				"be-credit-cat",
+				"Groceries credit",
+				50.0,
+				"GBP",
+				f.budgetIds.food,
+				"2026-03-01T13:00:00Z",
+			)
+			.run();
+		await env.DB.prepare(
+			"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source, version) VALUES (?, 'budget', ?, ?, 'manual', 1)",
+		)
+			.bind(f.testGroupId, "be-credit-cat", catId)
+			.run();
+		const spendOnlyRes = await callLedgerList(
+			{ categoryId: catId, spendingOnly: true },
+			f.cookie,
+		);
+		const spendOnlyData = (await spendOnlyRes.json()) as LedgerListResponse;
+		expect(spendOnlyData.rows).toHaveLength(1);
+		expect(spendOnlyData.rows[0].id).toBe("tx:tx-gbp-1");
 
 		// Filter by kinds: ["transfer"]
 		const kindRes = await callLedgerList({ kinds: ["transfer"] }, f.cookie);
