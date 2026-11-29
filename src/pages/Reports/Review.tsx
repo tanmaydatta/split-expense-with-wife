@@ -98,26 +98,40 @@ export function ReviewView({
 	pending,
 	notice,
 	error,
+	history,
 	onSave,
 	onRule,
+	onHistory,
 }: {
 	data: SpendingReviewResponse;
 	categories: GroupCategory[];
 	pending: boolean;
 	notice: string;
 	error: string;
+	history: string;
 	onSave: (row: SpendingReviewRow, categoryId: string | null) => void;
 	onRule: (row: SpendingReviewRow, categoryId: string) => void;
+	onHistory: () => void;
 }) {
 	return (
 		<main className="reports-page">
-			<header>
-				<UiPageTitle>Category review</UiPageTitle>
-				<UiPageDescription>
-					Fix the largest uncertain categories first. Saving a category also
-					clears it from this queue.
-				</UiPageDescription>
+			<header className="review-header">
+				<div>
+					<UiPageTitle>Category review</UiPageTitle>
+					<UiPageDescription>
+						Fix the largest uncertain categories first. Saving a category also
+						clears it from this queue.
+					</UiPageDescription>
+				</div>
+				<UiButton type="button" disabled={pending} onClick={onHistory}>
+					Review history
+				</UiButton>
 			</header>
+			{history && (
+				<p className="review-notice" role="status">
+					{history}
+				</p>
+			)}
 			<Surface className="review-summary">
 				<strong>{money(data.toReviewAmount, data.rows[0]?.currency ?? "GBP")}</strong>
 				<span>
@@ -160,6 +174,14 @@ export function ReviewView({
 	);
 }
 
+function errorMessage(caught: unknown, fallback: string) {
+	const value = caught as {
+		message?: string;
+		response?: { data?: { error?: string } };
+	};
+	return value.response?.data?.error ?? value.message ?? fallback;
+}
+
 export default function Review() {
 	const [params] = useSearchParams();
 	const state = useSelector((redux: ReduxState) => redux.value);
@@ -180,6 +202,7 @@ export default function Review() {
 	const queryClient = useQueryClient();
 	const [notice, setNotice] = useState("");
 	const [error, setError] = useState("");
+	const [history, setHistory] = useState("");
 	const [pending, setPending] = useState(false);
 	const invalidate = () => {
 		void queryClient.invalidateQueries({ queryKey: ["spending-review"] });
@@ -201,9 +224,7 @@ export default function Review() {
 			setNotice("Category saved.");
 			invalidate();
 		} catch (caught) {
-			setError(
-				caught instanceof Error ? caught.message : "Could not save category",
-			);
+			setError(errorMessage(caught, "Could not save category"));
 		} finally {
 			setPending(false);
 		}
@@ -222,7 +243,30 @@ export default function Review() {
 			setNotice("Rule saved for future entries.");
 			invalidate();
 		} catch (caught) {
-			setError(caught instanceof Error ? caught.message : "Could not save rule");
+			setError(errorMessage(caught, "Could not save rule"));
+		} finally {
+			setPending(false);
+		}
+	};
+
+	const historyReview = async () => {
+		setPending(true);
+		setError("");
+		setNotice("");
+		setHistory("");
+		try {
+			const response = await api.post<{ flagged: number; limit: number }>(
+				"/categories/review-history",
+				{ dateFrom: period.dateFrom, dateTo: period.dateTo },
+			);
+			setHistory(
+				response.data.flagged
+					? `${response.data.flagged} ${response.data.flagged === 1 ? "entry" : "entries"} flagged for review.`
+					: "No entries needed review in this period.",
+			);
+			invalidate();
+		} catch (caught) {
+			setError(errorMessage(caught, "Could not review history"));
 		} finally {
 			setPending(false);
 		}
@@ -252,8 +296,10 @@ export default function Review() {
 			pending={pending}
 			notice={notice}
 			error={error}
+			history={history}
 			onSave={(row, categoryId) => void save(row, categoryId)}
 			onRule={(row, categoryId) => void rule(row, categoryId)}
+			onHistory={() => void historyReview()}
 		/>
 	);
 }
