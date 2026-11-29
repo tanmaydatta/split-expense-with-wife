@@ -2,7 +2,12 @@
 // These types ensure consistency across API requests and responses
 
 import type { LedgerListRequest, LedgerListResponse } from "./ledger";
+import type {
+	SpendingReportRequest,
+	SpendingReportResponse,
+} from "./spending";
 export * from "./ledger";
+export * from "./spending";
 
 export type UserFromAuth = {
 	firstName: string;
@@ -409,6 +414,10 @@ export interface ApiEndpoints {
 	"/ledger_list": {
 		request: LedgerListRequest;
 		response: LedgerListResponse;
+	};
+	"/spending_report": {
+		request: SpendingReportRequest;
+		response: SpendingReportResponse;
 	};
  "/category-insights": {request: CategoryInsightsRequest; response: CategoryInsightsResponse};
 	"/bills": { request: BillCreateInput; response: { id: string } };
