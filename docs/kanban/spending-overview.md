@@ -9,17 +9,17 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T2, T3, T4, T5, T6, T7 | - | T1 | - |
+| T2, T3, T4, T5, T6, T7 | - | - | T1 |
 
 ## Current focus
 
-**T1 - Spending report API** (`feat/spending-report-api`): 12/12 focused, ledger 14/14, tsc and biome clean. Review findings and follow-up edge-case tests are fixed; final full-suite run and PR are next.
+**T1 done** - [PR #156](https://github.com/tanmaydatta/split-expense-with-wife/pull/156). 12/12 focused, ledger 14/14, full worker suite 451 passed / 8 skipped, tsc and biome clean. Next: T2 (Reports shell and headline), stacked on this branch.
 
 ## Tasks
 
 | ID | Task | Branch | Deliverable | Gate |
 | --- | --- | --- | --- | --- |
-| task_0001 | T1 - Spending report read model and API | `feat/spending-report-api` | `POST /spending_report` from the unified ledger arms; totals, coverage, categories, merchants, months, my share | worker tests + lint -> agent review -> PR |
+| task_0001 | T1 - Spending report read model and API | `feat/spending-report-api` | `POST /spending_report` from the unified ledger arms; totals, coverage, categories, merchants, months, my share | worker tests + lint -> agent review -> PR #156 |
 | task_0002 | T2 - Reports shell and headline | `feat/reports-headline` | `/reports` scope bar + Spent / Funded / Left + household/my-share | RTL + full tests + lint -> review -> PR |
 | task_0003 | T3 - Category and merchant breakdown | `feat/reports-breakdown` | Categories/Merchants, uncategorised, exclusions line, drilldown | RTL + full tests + lint -> review -> PR |
 | task_0004 | T4 - Reports monthly trend | `feat/reports-trends` | 6M/1Y/All stack, "so far", one change callout | RTL + full tests + lint -> review -> PR |
@@ -29,6 +29,6 @@
 
 ## Rules
 
-- Nothing moves to **In progress** until the plan is approved and the Cline agent model is **deepseek v4.1 flash**.
+- Nothing moves to **In progress** without the owner's go-ahead; the model gate is recorded in the PR.
 - A task moves to **Done** only after tests + lint pass, the independent agent review passes, and its PR exists in the `gh stack`.
 - Update this file whenever `team_task` status changes so the repo board matches the runtime board.
