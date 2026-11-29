@@ -83,14 +83,14 @@ export interface SpendingReportResponse {
 }
 ```
 
-**Semantics locked here:** `spend` = `purchase` rows + `budget_adjustment` rows with `amount < 0`; `funded` = adjustment rows with `amount > 0`; `transfer` = 0; `left = funded - spend`; `myShare` = purchase magnitude × `metadata.splitPctShares[currentUserId] / 100` (0 when absent); `householdOnlySpend` = budget-only spend + purchases with no split metadata; `previousSpend` runs the same query over the immediately preceding equal-length period; `excluded` reports saved-exclusion spend but never removes it from the headline.
+**Semantics locked here:** `spend` = `purchase` rows + `budget_adjustment` rows with `amount < 0`; `funded` = adjustment rows with `amount > 0`; `transfer` = 0; `left = funded - spend`; `myShare` = `metadata.owedAmounts[currentUserFirstName]` clamped to the purchase magnitude (0 when absent or the first name is not unique); `householdOnlySpend` = budget-only spend + purchases with no attributable share; `previousSpend` runs the same query over the immediately preceding equal-length period and is `null` when that period has no rows; `excluded` reports saved-exclusion spend but never removes it from the headline.
 
 - [ ] **Step 1: Write failing API tests** in `cf-worker/src/tests/spending-report.test.ts`: auth 401; linked £47.83 purchase once; split-only £25 once with `myShare ≈ 12.5`; standalone debit −£30 in spend; credit +£500 in funded not spend; £100 transfer zero; deleted/future excluded; USD isolated; archived budget rejected; foreign group 404; >366 days and bad currency 400; `sum(months.spend) === totals.spend`; `sum(categories.spend) === totals.spend`.
 - [ ] **Step 2: Run** `cd cf-worker && yarn test src/tests/spending-report.test.ts`; verify 404/import failures.
 - [ ] **Step 3: Add** `shared-types/spending.ts`, export it, and register `"/spending_report"` in `ApiEndpoints`.
 - [ ] **Step 4: Extract** `cf-worker/src/utils/ledger-query.ts` from `handlers/ledger.ts`: `buildPurchaseArm`, `buildBudgetAdjustmentArm`, `buildTransferArm`, `buildLedgerUnion`, `RawLedgerRow`. `ledger.ts` imports them; no SQL text changes.
 - [ ] **Step 5: Run** `cd cf-worker && yarn test src/tests/ledger.test.ts`; verify all existing ledger tests still pass.
-- [ ] **Step 6: Implement** `getSpendingReport(env, groupId, userId, input)` in `handlers/spending-report.ts`: validate input (dates, ≤366 days, `^[A-Z]{3}$`, budget ownership and `deleted IS NULL`), build the union with the same arms, aggregate from the bounded union (at most 5,001 rows), compute coverage/merchants/months, map to the response. Category for purchases is the `expense` sidecar; for adjustments the `budget` sidecar. Use `json_each(json_extract(t.metadata,'$.splitPctShares'))` for `myShare`. Round only at output.
+- [ ] **Step 6: Implement** `getSpendingReport(env, groupId, userId, input)` in `handlers/spending-report.ts`: validate input (dates, ≤366 days, `^[A-Z]{3}$`, budget ownership and `deleted IS NULL`), build the union with the same arms, aggregate from the bounded union (at most 5,001 rows), compute coverage/merchants/months, map to the response. Category for purchases is the `expense` sidecar; for adjustments the `budget` sidecar. Use `metadata.owedAmounts[currentUserFirstName]` for `myShare` (names are the existing metadata keys; duplicate first names fall back to household-only). Round only at output.
 - [ ] **Step 7: Wire** `case "spending_report"` in `index.ts`; return `no-store`; cap rows at 5,000 and fail closed with 413/422 rather than partial data.
 - [ ] **Step 8: Run** `cd cf-worker && yarn test src/tests/spending-report.test.ts src/tests/ledger.test.ts && yarn lint`.
 - [ ] **Step 9: Commit** `feat: add spending report api` (include the spec and this plan).
@@ -101,7 +101,7 @@ export interface SpendingReportResponse {
 **Branch:** `feat/reports-headline` (on top of Task 1)
 **Deliverable:** `/reports` renders the scope bar and headline with real data; no breakdown or trend yet.
 
-**Interfaces:** `useSpendingReport(input)` returns the Task 1 response. `/reports` reads and writes `budget`, `dateFrom`, `dateTo`, `currency`, `preset` in the URL. Defaults: group `metadata.defaultCurrency` (fallback `GBP`), current UTC month to today, all active budgets.
+**Interfaces:** `useSpendingReport(input)` returns the Task 1 response. `/reports` reads and writes `budget`, `dateFrom`, `dateTo`, `currency`, `preset` in the URL. Defaults: group `metadata.defaultCurrency` (fallback `GBP`), current UTC month to today, all budgets.
 
 - [ ] **Step 1: Write failing tests** in `src/pages/Reports/Reports.test.tsx`: loading; error with retry; headline values; "so far" for a partial month; "vs last month to date" delta; currency and budget changes refetch with the new params; mobile stacking; `My share` toggle shows the share and the "household only" note.
 - [ ] **Step 2: Run** `yarn test --watchAll=false --runInBand src/pages/Reports/Reports.test.tsx`; verify the route/page is missing.

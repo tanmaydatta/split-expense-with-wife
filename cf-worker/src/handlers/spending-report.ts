@@ -149,7 +149,7 @@ function aggregate(rows: ReportRow[], firstName: string, uniqueName: boolean) {
 			totals.householdOnlySpend += spend;
 		}
 
-		const categoryId = row.category_id ?? null;
+		const categoryId = row.category_name ? (row.category_id ?? null) : null;
 		const categoryName = categoryId
 			? (row.category_name ?? "Uncategorised")
 			: "Uncategorised";
@@ -204,10 +204,14 @@ async function loadRows(
 	const arms = [
 		buildPurchaseArm(groupId, {
 			currency: input.currency,
+			dateFrom: from,
+			dateTo: addDays(to, 1),
 			...(input.budgetId ? { budgetId: input.budgetId } : {}),
 		}),
 		buildBudgetAdjustmentArm(groupId, {
 			currency: input.currency,
+			dateFrom: from,
+			dateTo: addDays(to, 1),
 			...(input.budgetId ? { budgetId: input.budgetId } : {}),
 		}),
 	];
@@ -220,19 +224,12 @@ async function loadRows(
 			AND rc.record_kind = (CASE WHEN l.kind = 'purchase' THEN 'expense' ELSE 'budget' END)
 			AND rc.record_id = COALESCE(l.transaction_id, l.standalone_budget_entry_id)
 		LEFT JOIN group_categories c ON c.group_id = rc.group_id AND c.id = rc.category_id
-		LEFT JOIN group_budgets gb
-			ON l.kind = 'budget_adjustment' AND gb.id = l.standalone_budget_id
-		WHERE substr(l.timestamp, 1, 10) >= ?
-			AND substr(l.timestamp, 1, 10) <= ?
-			AND replace(substr(l.timestamp, 1, 19), 'T', ' ') <= ?
-			AND (l.kind != 'budget_adjustment' OR gb.deleted IS NULL)
+		WHERE replace(substr(l.timestamp, 1, 19), 'T', ' ') <= ?
 		LIMIT ${MAX_ROWS + 1}
 	`;
 	const params = [
 		...arms.flatMap((arm) => arm.params),
 		groupId,
-		from,
-		to,
 		formatSQLiteTime(),
 	];
 	const result = await env.DB.prepare(sql).bind(...params).all<ReportRow>();
@@ -251,7 +248,7 @@ export async function handleSpendingReport(
 		// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one bounded request pipeline; splitting would hide the validation order.
 		return await withAuth(request, env, async (session) => {
 			if (!session.group)
-				return createErrorResponse("User not in a group", 400, request, env);
+				return createErrorResponse("Unauthorized", 401, request, env);
 
 			let body: unknown;
 			try {
@@ -312,45 +309,87 @@ export async function handleSpendingReport(
 				).length === 1;
 
 			const current = aggregate(rows, firstName, uniqueName);
-			const previous = shiftPeriod(input.dateFrom, input.dateTo);
-			const previousRows =
-				input.dateFrom > effectiveTo
-					? []
-					: await loadRows(env, groupId, input, previous.from, previous.to);
+			const hasPrevious = input.dateFrom <= effectiveTo;
+			const previous = hasPrevious
+				? shiftPeriod(input.dateFrom, effectiveTo)
+				: null;
+			const previousRows = previous
+				? await loadRows(env, groupId, input, previous.from, previous.to)
+				: [];
+			if (previousRows.length > MAX_ROWS)
+				return createErrorResponse(
+					`More than ${MAX_ROWS} entries in the comparison period. Choose a shorter range.`,
+					422,
+					request,
+					env,
+				);
 			const previousTotals = aggregate(previousRows, firstName, uniqueName);
-			const previousSpend = money(previousTotals.totals.spend);
+			const previousSpend = previousRows.length
+				? money(previousTotals.totals.spend)
+				: null;
 			const spend = money(current.totals.spend);
 			const changePct =
-				previousSpend > 0
+				previousSpend !== null && previousSpend > 0
 					? money(((spend - previousSpend) / previousSpend) * 100)
 					: null;
 
-			const months = monthKeys(input.dateFrom, effectiveTo).map((month) => {
-				const row = current.months.get(month);
-				return row
-					? {
-							month,
-							spend: money(row.spend),
-							byCategory: Object.fromEntries(
-								Object.entries(row.byCategory).map(([key, value]) => [
-									key,
-									money(value),
-								]),
-							),
-						}
-					: { month, spend: 0, byCategory: {} };
-			});
+			const months =
+				input.dateFrom > effectiveTo
+					? []
+					: monthKeys(input.dateFrom, effectiveTo).map((month) => {
+							const row = current.months.get(month);
+							return row
+								? {
+										month,
+										spend: money(row.spend),
+										byCategory: Object.fromEntries(
+											Object.entries(row.byCategory).map(([key, value]) => [
+												key,
+												money(value),
+											]),
+										),
+									}
+								: { month, spend: 0, byCategory: {} };
+						});
 
-			const categories = [...current.categories.values()]
-				.map((category) => ({
+			const previousByKey = new Map(
+				[...previousTotals.categories.entries()].map(([key, category]) => [
+					key,
+					money(category.spend),
+				]),
+			);
+			const categories = [...current.categories.entries()]
+				.map(([key, category]) => ({
 					...category,
 					spend: money(category.spend),
 					share:
 						current.totals.spend > 0
 							? money((category.spend / current.totals.spend) * 100)
 							: 0,
+					previousSpend: previousRows.length
+						? (previousByKey.get(key) ?? 0)
+						: null,
 				}))
+				.concat(
+					[...previousTotals.categories.entries()]
+						.filter(([key]) => !current.categories.has(key))
+						.map(([, category]) => ({
+							id: category.id,
+							name: category.name,
+							spend: 0,
+							share: 0,
+							previousSpend: money(category.spend),
+							count: 0,
+							excluded: false,
+						})),
+				)
 				.sort((a, b) => b.spend - a.spend || a.name.localeCompare(b.name));
+			if (current.totals.spend > 0 && categories.length > 0) {
+				const remainder = money(
+					100 - categories.reduce((total, category) => total + category.share, 0),
+				);
+				categories[0].share = money(categories[0].share + remainder);
+			}
 
 			const merchants = [...current.merchants.values()]
 				.map((merchant) => ({ ...merchant, spend: money(merchant.spend) }))

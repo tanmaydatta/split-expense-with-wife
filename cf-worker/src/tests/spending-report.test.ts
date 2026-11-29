@@ -19,6 +19,16 @@ const env = {
 } as Env;
 
 const today = () => new Date().toISOString().slice(0, 10);
+const tomorrow = () => {
+	const date = new Date();
+	date.setUTCDate(date.getUTCDate() + 1);
+	return date.toISOString().slice(0, 10);
+};
+const daysAgo = (days: number) => {
+	const date = new Date();
+	date.setUTCDate(date.getUTCDate() - days);
+	return date.toISOString().slice(0, 10);
+};
 
 function callReport(body: unknown, cookie = "") {
 	return worker.fetch(
@@ -163,17 +173,111 @@ describe("Spending report API", () => {
 		expect(data.excluded).toEqual({ spend: 0, count: 0 });
 	});
 
-	it("parity: report spend equals the sum of ledger spend rows", async () => {
+	it("reports categories, coverage and exclusions without changing the headline", async () => {
 		const f = await fixture();
 		await seed(f);
+		const tx = await env.DB.prepare(
+			"SELECT transaction_id FROM transactions WHERE group_id = ? AND description = 'Tesco Groceries' LIMIT 1",
+		)
+			.bind(f.testGroupId)
+			.first<{ transaction_id: string }>();
+		const be = await env.DB.prepare(
+			"SELECT budget_entry_id FROM budget_entries WHERE description = 'Cash payment from house fund' LIMIT 1",
+		).first<{ budget_entry_id: string }>();
+		expect(tx?.transaction_id).toBeTruthy();
+		expect(be?.budget_entry_id).toBeTruthy();
 
-		const report = await callReport(
+		const categories = await env.DB.prepare(
+			"SELECT id, slug FROM group_categories WHERE group_id = ? AND slug IN ('groceries', 'housing')",
+		)
+			.bind(f.testGroupId)
+			.all<{ id: string; slug: string }>();
+		const grocery = categories.results?.find((row) => row.slug === "groceries");
+		const housing = categories.results?.find((row) => row.slug === "housing");
+		expect(grocery?.id).toBeTruthy();
+		expect(housing?.id).toBeTruthy();
+
+		await env.DB.prepare(
+			"UPDATE group_categories SET exclude_from_insights = 1 WHERE group_id = ? AND id = ?",
+		)
+			.bind(f.testGroupId, housing?.id)
+			.run();
+		await env.DB.batch([
+			env.DB.prepare(
+				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+			).bind(f.testGroupId, tx?.transaction_id, grocery?.id),
+			env.DB.prepare(
+				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'budget', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+			).bind(f.testGroupId, be?.budget_entry_id, housing?.id),
+		]);
+
+		const response = await callReport(
 			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
 			f.cookie,
 		);
+		const data = (await response.json()) as SpendingReportResponse;
+		const byName = Object.fromEntries(
+			data.categories.map((category) => [category.name, category]),
+		);
+
+		expect(data.totals.spend).toBe(102.83);
+		expect(data.coverage).toEqual({
+			categorised: 77.83,
+			uncategorised: 25,
+			count: 3,
+		});
+		expect(data.excluded).toEqual({ spend: 30, count: 1 });
+		expect(byName.Groceries).toMatchObject({ spend: 47.83, excluded: false });
+		expect(byName.Housing).toMatchObject({ spend: 30, excluded: true });
+		expect(byName.Uncategorised).toMatchObject({ spend: 25, excluded: false });
+		expect(
+			data.categories.reduce((total, category) => total + category.share, 0),
+		).toBeCloseTo(100, 2);
+	});
+
+	it("clamps my share to the purchase amount", async () => {
+		const f = await fixture();
+		await seed(f);
+		await env.DB.prepare(
+			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		)
+			.bind(
+				"tx-clamp-report",
+				"Clamped share",
+				10,
+				"GBP",
+				f.testGroupId,
+				`${today()} 12:00:00`,
+				JSON.stringify({
+					owedAmounts: { [String(f.user1.firstName)]: 1000 },
+				}),
+			)
+			.run();
+
+		const response = await callReport(
+			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		const data = (await response.json()) as SpendingReportResponse;
+
+		expect(data.totals.myShare).toBe(46.42);
+		expect(data.totals.myShare).toBeLessThanOrEqual(data.totals.spend);
+	});
+
+	it("parity: report spend equals the sum of ledger spend rows for the same filters", async () => {
+		const f = await fixture();
+		await seed(f);
+		const filters = {
+			dateFrom: daysAgo(1),
+			dateTo: tomorrow(),
+			currency: "GBP",
+			budgetId: f.budgetIds.house,
+		};
+
+		const report = await callReport(filters, f.cookie);
 		const data = (await report.json()) as SpendingReportResponse;
 
-		const ledgerResponse = await post(f, "ledger_list", { currency: "GBP" });
+		const ledgerResponse = await post(f, "ledger_list", filters);
 		const ledger = (await ledgerResponse.json()) as LedgerListResponse;
 		const ledgerSpend = ledger.rows
 			.filter(
@@ -239,7 +343,7 @@ describe("Spending report API", () => {
 				40,
 				"GBP",
 				f.testGroupId,
-				"2099-01-01T12:00:00Z",
+				`${tomorrow()} 12:00:00`,
 			)
 			.run();
 		await env.DB.prepare(
@@ -256,7 +360,7 @@ describe("Spending report API", () => {
 			.run();
 
 		const response = await callReport(
-			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			{ dateFrom: today(), dateTo: tomorrow(), currency: "GBP" },
 			f.cookie,
 		);
 		const data = (await response.json()) as SpendingReportResponse;
@@ -266,9 +370,17 @@ describe("Spending report API", () => {
 		expect(data.totals.changePct).toBe(928.3);
 	});
 
-	it("isolates currencies and rejects archived budgets", async () => {
+	it("isolates currencies and keeps archived budget activity in the all-budget total", async () => {
 		const f = await fixture();
 		await seed(f);
+		const food = await post(f, "budget", {
+			amount: -12,
+			description: "Food cash",
+			currency: "GBP",
+			budgetId: f.budgetIds.food,
+			groupid: f.testGroupId,
+		});
+		expect(food.status).toBe(200);
 
 		await env.DB.prepare(
 			"INSERT INTO transactions (transaction_id, description, amount, currency, group_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -279,21 +391,29 @@ describe("Spending report API", () => {
 				5,
 				"USD",
 				f.testGroupId,
-				`${today()} 12:00:00`,
+				`${daysAgo(1)} 12:00:00`,
 			)
 			.run();
 
 		const gbp = await callReport(
-			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			{ dateFrom: daysAgo(1), dateTo: today(), currency: "GBP" },
 			f.cookie,
 		);
 		expect(((await gbp.json()) as SpendingReportResponse).totals.spend).toBe(
-			102.83,
+			114.83,
 		);
 
 		await env.DB.prepare("UPDATE group_budgets SET deleted = ? WHERE id = ?")
 			.bind(`${today()} 12:00:00`, f.budgetIds.food)
 			.run();
+		const all = await callReport(
+			{ dateFrom: today(), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		expect(((await all.json()) as SpendingReportResponse).totals.spend).toBe(
+			114.83,
+		);
+
 		const archived = await callReport(
 			{
 				dateFrom: today(),
@@ -313,6 +433,38 @@ describe("Spending report API", () => {
 			f.cookie,
 		);
 		expect(tooLong.status).toBe(400);
+
+		const boundary = await callReport(
+			{ dateFrom: daysAgo(365), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		expect(boundary.status).toBe(200);
+
+		const beyondBoundary = await callReport(
+			{ dateFrom: daysAgo(366), dateTo: today(), currency: "GBP" },
+			f.cookie,
+		);
+		expect(beyondBoundary.status).toBe(400);
+
+		const extraField = await callReport(
+			{
+				dateFrom: today(),
+				dateTo: today(),
+				currency: "GBP",
+				groupid: f.testGroupId,
+			},
+			f.cookie,
+		);
+		expect(extraField.status).toBe(400);
+
+		const empty = await callReport(
+			{ dateFrom: tomorrow(), dateTo: tomorrow(), currency: "GBP" },
+			f.cookie,
+		);
+		expect(empty.status).toBe(200);
+		expect(((await empty.json()) as SpendingReportResponse).totals.spend).toBe(
+			0,
+		);
 
 		const badCurrency = await callReport(
 			{ dateFrom: today(), dateTo: today(), currency: "gbp" },

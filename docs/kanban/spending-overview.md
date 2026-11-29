@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T2, T3, T4, T5, T6, T7 | T1 | - | - |
+| T2, T3, T4, T5, T6, T7 | - | T1 | - |
 
 ## Current focus
 
-**T1 - Spending report API** (`feat/spending-report-api`): handler, shared types and ledger-query extraction are written; focused worker tests are being fixed before the review gate.
+**T1 - Spending report API** (`feat/spending-report-api`, commit `e3e5648`): 9/9 focused, full worker suite 448 passed / 8 skipped, tsc and biome clean. Review findings fixed; independent re-review pending the deepseek v4.1 flash model gate.
 
 ## Tasks
 

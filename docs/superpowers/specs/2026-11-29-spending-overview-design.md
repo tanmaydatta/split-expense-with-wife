@@ -52,7 +52,7 @@ Every ledger row maps to exactly one flow:
 - **Funded** - budget credits for the period (money moved into pools).
 - **Left** - funded minus spent for the period, not lifetime availability.
 - **Bill / plan** - never a spend by itself; the expense it creates is.
-- **My share** - the current user's share of purchase rows from `transaction_users`. Budget-only spend has no person split and is labelled **household only**, never silently attributed.
+- **My share** - the current user's share from `transactions.metadata.owedAmounts`, keyed by the user's first name and clamped to the purchase amount. Duplicate first names or missing metadata are **household only**, never silently attributed. Budget-only spend has no person split and is also labelled **household only**.
 
 One currency at a time, original amounts, no conversion.
 
@@ -77,7 +77,7 @@ Trends   [6M] [1Y] [All]                             metric: Spend
 
 Rules:
 
-- Defaults: household, current UTC month to date, group default currency, all active budgets.
+- Defaults: household, current UTC month to date, group default currency, all budgets.
 - The scope line always states budget scope, period, currency and "so far" where the period is incomplete.
 - Uncategorised is always a visible row, never hidden.
 - Deltas compare with the immediately preceding period of equal length; the current partial month is compared with the same number of days and labelled "to date".

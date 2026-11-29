@@ -44,10 +44,10 @@
     <article class="card"><h3>T6 - History cleanup + merge/rename</h3><p class="branch">feat/category-history-cleanup</p><p>Migration 0037, audit, bounded history pass, Settings.</p><p>Gate: worker + frontend tests + lint → review → PR.</p></article>
     <article class="card"><h3>T7 - Reports cutover + docs</h3><p class="branch">feat/reports-cutover</p><p>Redirects, sidebar, Budget Detail summary, E2E, docs.</p><p>Gate: E2E + tests + lint → review → PR.</p></article>
   </section>
-  <section class="col progress"><h2>In progress - 1</h2>
-    <article class="card" style="border-left-color:var(--progress)"><h3>T1 - Spending report API</h3><p class="branch">feat/spending-report-api</p><p>API handler, shared types, ledger-query extraction and focused worker tests are being fixed.</p><p>Gate: worker tests + lint → agent review → PR.</p></article>
+  <section class="col progress"><h2>In progress - 0</h2><p class="empty">Nothing starts until the previous task passes its review gate.</p></section>
+  <section class="col review"><h2>In review - 1</h2>
+    <article class="card" style="border-left-color:var(--review)"><h3>T1 - Spending report API</h3><p class="branch">feat/spending-report-api</p><p>Committed e3e5648. 9/9 focused, full worker suite 448 passed / 8 skipped; tsc and biome clean. Review findings fixed; independent re-review pending the deepseek v4.1 flash model gate.</p><p>Gate: deepseek review → PR.</p></article>
   </section>
-  <section class="col review"><h2>In review - 0</h2><p class="empty">A task lands here after tests + lint pass and a reviewer is dispatched.</p></section>
   <section class="col done"><h2>Done - 0</h2><p class="empty">Done means tests + lint + independent agent review + PR in the gh stack.</p></section>
 </div>
 
