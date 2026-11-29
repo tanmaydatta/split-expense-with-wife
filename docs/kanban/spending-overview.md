@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T3, T4, T5, T6, T7 | - | - | T1, T2 |
+| T4, T5, T6, T7 | - | T3 | T1, T2 |
 
 ## Current focus
 
-**T2 done** - [PR #157](https://github.com/tanmaydatta/split-expense-with-wife/pull/157), stacked on T1. RTL 10/10, full frontend 112 passed / 2 skipped, tsc and ESLint clean. Next: T3 (category and merchant breakdown), stacked on this branch.
+**T3 - Category and merchant breakdown** (`feat/reports-breakdown`): RTL 14/14, full frontend 116 passed / 2 skipped, worker 26/26, tsc + ESLint clean. Independent review before the PR.
 
 ## Tasks
 

@@ -63,8 +63,15 @@ export function buildPurchaseArm(groupId: string, f: LedgerListRequest) {
 		params.push(groupId, f.budgetId);
 	}
 	if (f.categoryId) {
-		sql += " AND t.transaction_id IN (SELECT record_id FROM record_categories WHERE group_id = ? AND record_kind = 'expense' AND category_id = ?)";
-		params.push(groupId, f.categoryId);
+		if (f.categoryId === "uncategorised") {
+			sql +=
+				" AND NOT EXISTS (SELECT 1 FROM record_categories rc JOIN group_categories c ON c.group_id = rc.group_id AND c.id = rc.category_id WHERE rc.group_id = ? AND rc.record_kind = 'expense' AND rc.record_id = t.transaction_id)";
+			params.push(groupId);
+		} else {
+			sql +=
+				" AND t.transaction_id IN (SELECT record_id FROM record_categories WHERE group_id = ? AND record_kind = 'expense' AND category_id = ?)";
+			params.push(groupId, f.categoryId);
+		}
 	}
 
 	return { query: sql, params };
@@ -118,8 +125,15 @@ export function buildBudgetAdjustmentArm(
 		params.push(f.budgetId);
 	}
 	if (f.categoryId) {
-		sql += " AND be.budget_entry_id IN (SELECT record_id FROM record_categories WHERE group_id = ? AND record_kind = 'budget' AND category_id = ?)";
-		params.push(groupId, f.categoryId);
+		if (f.categoryId === "uncategorised") {
+			sql +=
+				" AND NOT EXISTS (SELECT 1 FROM record_categories rc JOIN group_categories c ON c.group_id = rc.group_id AND c.id = rc.category_id WHERE rc.group_id = ? AND rc.record_kind = 'budget' AND rc.record_id = be.budget_entry_id)";
+			params.push(groupId);
+		} else {
+			sql +=
+				" AND be.budget_entry_id IN (SELECT record_id FROM record_categories WHERE group_id = ? AND record_kind = 'budget' AND category_id = ?)";
+			params.push(groupId, f.categoryId);
+		}
 	}
 
 	return { query: sql, params };

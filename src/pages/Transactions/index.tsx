@@ -108,6 +108,7 @@ function useTransactionsPage() {
 			dateTo: filterState.filters.dateTo,
 			currency: filterState.filters.currency,
 			categoryId: filterState.filters.categoryId,
+			budgetId: filterState.params.get("budget") ?? undefined,
 			limit: 25,
 		}),
 		[
@@ -116,6 +117,7 @@ function useTransactionsPage() {
 			filterState.filters.dateTo,
 			filterState.filters.currency,
 			filterState.filters.categoryId,
+			filterState.params,
 		],
 	);
 

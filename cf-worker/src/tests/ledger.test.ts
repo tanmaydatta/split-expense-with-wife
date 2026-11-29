@@ -475,6 +475,14 @@ describe("Unified Ledger API", () => {
 		expect(catData.rows).toHaveLength(1);
 		expect(catData.rows[0].id).toBe("tx:tx-gbp-1");
 
+		const uncatRes = await callLedgerList(
+			{ categoryId: "uncategorised" },
+			f.cookie,
+		);
+		const uncatData = (await uncatRes.json()) as LedgerListResponse;
+		expect(uncatData.rows).toHaveLength(1);
+		expect(uncatData.rows[0].id).toBe("tx:tx-usd-1");
+
 		// Filter by kinds: ["transfer"]
 		const kindRes = await callLedgerList({ kinds: ["transfer"] }, f.cookie);
 		const kindData = (await kindRes.json()) as LedgerListResponse;
