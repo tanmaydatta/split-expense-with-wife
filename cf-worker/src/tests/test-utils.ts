@@ -263,6 +263,11 @@ export async function setupDatabase(env: Env): Promise<void> {
  for(const query of budgetTransfersMigration.split("--> statement-breakpoint").map(q=>q.trim()).filter(Boolean)) await env.DB.prepare(query.replace("CREATE TABLE ","CREATE TABLE IF NOT EXISTS ").replace("CREATE TRIGGER ","CREATE TRIGGER IF NOT EXISTS ")).run();
  const categoryColumns=await env.DB.prepare("PRAGMA table_info(group_categories)").all<{name:string}>();
  if(!categoryColumns.results.some(column=>column.name==="exclude_from_insights"))await env.DB.prepare(categoryInsightsExclusionMigration.replace(/--[^\n]*/g, "").trim()).run();
+ const recordCategoryColumns=await env.DB.prepare("PRAGMA table_info(record_categories)").all<{name:string}>();
+ const recordCategoryNames=new Set(recordCategoryColumns.results.map(column=>column.name));
+ for(const [column,definition] of [["confidence","INTEGER"],["review_state","TEXT NOT NULL DEFAULT 'trusted'"],["reviewed_at","TEXT"]] as const)
+  if(!recordCategoryNames.has(column))await env.DB.prepare(`ALTER TABLE record_categories ADD COLUMN ${column} ${definition}`).run();
+ await env.DB.prepare("CREATE INDEX IF NOT EXISTS record_categories_review_idx ON record_categories(group_id,review_state)").run();
 }
 
 // Complete database cleanup - ensures total isolation between tests

@@ -2,6 +2,7 @@ import { classifyCategory } from "./category-ai";
 import { sql, type SQL } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { ulid } from "ulid";
+import { formatSQLiteTime } from "../utils";
 import type {
 	CategorySource,
 	GroupCategory,
@@ -24,8 +25,16 @@ export const DEFAULT_CATEGORIES = [
 export type CategoryDecision = {
 	categoryId: string | null;
 	source: CategorySource;
+	confidence?: number;
 	linkedFrom?: { kind: RecordKind; id: string };
 };
+export function reviewStateFor(
+	decision: CategoryDecision,
+): "trusted" | "suggested" | "needs_review" {
+	if (!decision.categoryId) return "needs_review";
+	if (decision.source === "ai" || decision.source === "provider") return "suggested";
+	return "trusted";
+}
 export function categoriesEnabled(env: Env): boolean {
 	return String(env.CATEGORIES_ENABLED) === "true";
 }
@@ -141,10 +150,17 @@ export async function resolveCategory(
 		input.merchant ?? "",
 		input.description,
 	);
-	const predicted = taxonomy.categories.find(
-		(c) => !c.archivedAt && c.slug === slug,
-	);
-	if (predicted) return { categoryId: predicted.id, source: "ai" };
+	const predicted = slug
+		? taxonomy.categories.find(
+				(c) => !c.archivedAt && c.slug === slug.category,
+			)
+		: undefined;
+	if (predicted)
+		return {
+			categoryId: predicted.id,
+			source: "ai",
+			confidence: slug?.confidence,
+		};
 	return { categoryId: null, source: "uncategorised" };
 }
 
@@ -180,8 +196,16 @@ export function assignmentStatement(
 	decision: CategoryDecision,
 ): D1PreparedStatement {
 	return env.DB.prepare(
-		"INSERT INTO record_categories(group_id,record_kind,record_id,category_id,source) VALUES(?,?,?,?,?) ON CONFLICT(group_id,record_kind,record_id) DO NOTHING",
-	).bind(groupId, kind, recordId, decision.categoryId, decision.source);
+		"INSERT INTO record_categories(group_id,record_kind,record_id,category_id,source,confidence,review_state) VALUES(?,?,?,?,?,?,?) ON CONFLICT(group_id,record_kind,record_id) DO NOTHING",
+	).bind(
+		groupId,
+		kind,
+		recordId,
+		decision.categoryId,
+		decision.source,
+		decision.confidence ?? null,
+		reviewStateFor(decision),
+	);
 }
 
 // A bipartite connected component, not just the first sibling. UNION terminates cycles.
@@ -283,7 +307,9 @@ export async function editRecordCategory(
 		id,
 		token,
 	);
-	const results = await env.DB.batch([claim, update, propagate]);
+	const results = await env.DB.batch([claim, update, propagate,
+		env.DB.prepare("UPDATE record_categories SET review_state='trusted',confidence=NULL,reviewed_at=? WHERE group_id=? AND mutation_id=?").bind(formatSQLiteTime(),groupId,token),
+	]);
 	return Number(results[0].meta.changes) + Number(results[1].meta.changes) > 0;
 }
 
@@ -408,7 +434,7 @@ export async function planCategoryLink(
  SELECT ${groupId},kind,id,${decision.categoryId},${decision.source},1,${token} FROM component WHERE CASE WHEN (SELECT count(*) FROM component)<=1000 THEN 1 ELSE json('category-component-too-large') END
  ON CONFLICT(group_id,record_kind,record_id) DO UPDATE SET category_id=excluded.category_id,
  source=CASE WHEN ${decision.source}='manual' OR record_categories.category_id IS NOT excluded.category_id THEN excluded.source ELSE record_categories.source END,
- version=record_categories.version+1,mutation_id=excluded.mutation_id
+ version=record_categories.version+1,mutation_id=excluded.mutation_id,review_state='trusted',confidence=NULL,reviewed_at=${formatSQLiteTime()}
  WHERE record_categories.category_id IS NOT excluded.category_id OR (${decision.source}='manual' AND record_categories.source<>'manual')`,
 	);
 	return { decision, guards, updates };

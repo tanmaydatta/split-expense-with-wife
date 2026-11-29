@@ -1,4 +1,5 @@
 import type { SpendingReportResponse } from "split-expense-shared-types";
+import { Link } from "react-router-dom";
 import { Surface, UiButton } from "@/components/ui";
 import type { SpendingView } from "./period";
 import { isSoFar } from "./period";
@@ -60,6 +61,7 @@ export function Headline({
 }) {
 	const { totals, coverage, currency } = data;
 	const spent = view === "mine" ? totals.myShare : totals.spend;
+	const toReview = coverage.toReview ?? 0;
 	const percent =
 		totals.spend > 0
 			? Math.round((coverage.categorised / totals.spend) * 100)
@@ -121,16 +123,24 @@ export function Headline({
 							: `${percent}% categorised · ${money(coverage.uncategorised, currency)} uncategorised`}
 					</p>
 					<span id="reports-review-help" className="reports-help">
-						Category review arrives in a later change.
+						{toReview > 0
+							? `${toReview} ${toReview === 1 ? "entry needs" : "entries need"} review.`
+							: "No categories need review."}
 					</span>
 				</div>
-				<UiButton
-					type="button"
-					disabled
-					aria-describedby="reports-review-help"
-				>
-					Review
-				</UiButton>
+				{toReview > 0 ? (
+					<Link className="reports-review-link" to="/reports/review">
+						Review {toReview}
+					</Link>
+				) : (
+					<UiButton
+						type="button"
+						disabled
+						aria-describedby="reports-review-help"
+					>
+						Review
+					</UiButton>
+				)}
 			</Surface>
 		</>
 	);

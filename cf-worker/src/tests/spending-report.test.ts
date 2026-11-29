@@ -153,6 +153,8 @@ describe("Spending report API", () => {
 			categorised: 0,
 			uncategorised: 102.83,
 			count: 3,
+			toReview: 3,
+			lowConfidence: 0,
 		});
 		expect(data.categories).toHaveLength(1);
 		expect(data.categories[0]).toMatchObject({
@@ -204,10 +206,10 @@ describe("Spending report API", () => {
 			.run();
 		await env.DB.batch([
 			env.DB.prepare(
-				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual', review_state = 'trusted', confidence = NULL",
 			).bind(f.testGroupId, tx?.transaction_id, grocery?.id),
 			env.DB.prepare(
-				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'budget', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+				"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'budget', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual', review_state = 'trusted', confidence = NULL",
 			).bind(f.testGroupId, be?.budget_entry_id, housing?.id),
 		]);
 
@@ -230,7 +232,7 @@ describe("Spending report API", () => {
 			)
 			.run();
 		await env.DB.prepare(
-			"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual'",
+			"INSERT INTO record_categories (group_id, record_kind, record_id, category_id, source) VALUES (?, 'expense', ?, ?, 'manual') ON CONFLICT(group_id, record_kind, record_id) DO UPDATE SET category_id = excluded.category_id, source = 'manual', review_state = 'trusted', confidence = NULL",
 		)
 			.bind(f.testGroupId, "tx-yesterday-transport", transport?.id)
 			.run();
@@ -249,6 +251,8 @@ describe("Spending report API", () => {
 			categorised: 77.83,
 			uncategorised: 25,
 			count: 3,
+			toReview: 1,
+			lowConfidence: 0,
 		});
 		expect(data.excluded).toEqual({ spend: 30, count: 1 });
 		expect(byName.Groceries).toMatchObject({ spend: 47.83, excluded: false });

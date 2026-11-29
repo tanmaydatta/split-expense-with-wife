@@ -62,7 +62,10 @@ export const recordCategories = sqliteTable("record_categories", {
  groupId: text("group_id").notNull().references(() => groups.groupid), recordKind: text("record_kind").notNull(),
  recordId: text("record_id").notNull(), categoryId: text("category_id"),
  source: text("source").notNull(), version: integer("version").notNull().default(1), mutationId: text("mutation_id"),
-}, table => [primaryKey({columns:[table.groupId,table.recordKind,table.recordId]}),foreignKey({columns:[table.groupId,table.categoryId],foreignColumns:[groupCategories.groupId,groupCategories.id]})]);
+ confidence: integer("confidence"),
+ reviewState: text("review_state").notNull().default("trusted"),
+ reviewedAt: text("reviewed_at"),
+}, table => [primaryKey({columns:[table.groupId,table.recordKind,table.recordId]}),foreignKey({columns:[table.groupId,table.categoryId],foreignColumns:[groupCategories.groupId,groupCategories.id]}),index("record_categories_review_idx").on(table.groupId,table.reviewState)]);
 export const categoryRules = sqliteTable("category_rules", {
  id: text("id").primaryKey(), groupId: text("group_id").notNull().references(() => groups.groupid),
  pattern: text("pattern").notNull(), matchKind: text("match_kind").notNull(),

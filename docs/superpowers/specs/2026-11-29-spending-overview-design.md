@@ -94,7 +94,7 @@ Rules:
 - Manual choices always win; AI never overwrites a manual choice.
 - Linked purchase categories are aligned: the expense category is canonical; the report surfaces pairs whose budget side disagrees instead of mixing them.
 
-A later task adds `confidence` and `review_state` to `record_categories`, with existing rows treated as trusted, so a review queue can exist without a mass backfill.
+A later task adds `confidence` and `review_state` to `record_categories`, with existing rows treated as trusted, so a review queue can exist without a mass backfill. The queue is ordered by amount at risk; a manual save clears the row and marks the sidecar trusted, and a description rule applies to future saves.
 
 ### 6. History and future are both corrected
 

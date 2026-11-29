@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T5, T6, T7 | - | - | T1, T2, T3, T4 |
+| T6, T7 | - | T5 | T1, T2, T3, T4 |
 
 ## Current focus
 
-**T4 done** - [PR #160](https://github.com/tanmaydatta/split-expense-with-wife/pull/160), stacked on T3. Reports 23/23, full frontend 125 passed / 2 skipped, tsc and ESLint clean. Next: T5 (category confidence and review loop), stacked on this branch.
+**T5 - Category confidence and review loop** (`feat/category-review`): migration 0036, `/spending_review`, `/reports/review`, inline fixes and description rules. Worker 455 passed / 8 skipped, frontend 132 passed / 2 skipped, tsc and lint clean. Independent review before the PR.
 
 ## Tasks
 

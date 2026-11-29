@@ -24,6 +24,8 @@ interface ReportRow extends RawLedgerRow {
 	category_id: string | null;
 	category_name: string | null;
 	excluded: number | null;
+	review_state: string | null;
+	confidence: number | null;
 }
 
 interface Totals {
@@ -35,6 +37,8 @@ interface Totals {
 	categorised: number;
 	excludedSpend: number;
 	excludedCount: number;
+	toReview: number;
+	lowConfidence: number;
 }
 
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -111,6 +115,8 @@ function emptyTotals(): Totals {
 		categorised: 0,
 		excludedSpend: 0,
 		excludedCount: 0,
+		toReview: 0,
+		lowConfidence: 0,
 	};
 }
 
@@ -154,6 +160,14 @@ function aggregate(rows: ReportRow[], firstName: string, uniqueName: boolean) {
 			? (row.category_name ?? "Uncategorised")
 			: "Uncategorised";
 		if (categoryId) totals.categorised += spend;
+		if (
+			!categoryId ||
+			row.review_state === "suggested" ||
+			row.review_state === "needs_review"
+		)
+			totals.toReview += 1;
+		if (row.confidence !== null && row.confidence < 85)
+			totals.lowConfidence += spend;
 		if (row.excluded === 1) {
 			totals.excludedSpend += spend;
 			totals.excludedCount += 1;
@@ -217,7 +231,8 @@ async function loadRows(
 	];
 	const sql = `
 		SELECT l.*, rc.category_id AS category_id, c.name AS category_name,
-			c.exclude_from_insights AS excluded
+			c.exclude_from_insights AS excluded, rc.review_state AS review_state,
+			rc.confidence AS confidence
 		FROM (${arms.map((arm) => arm.query).join(" UNION ALL ")}) AS l
 		LEFT JOIN record_categories rc
 			ON rc.group_id = ?
@@ -416,6 +431,8 @@ export async function handleSpendingReport(
 						current.totals.spend - current.totals.categorised,
 					),
 					count: current.totals.spendCount,
+					toReview: current.totals.toReview,
+					lowConfidence: money(current.totals.lowConfidence),
 				},
 				categories,
 				merchants,

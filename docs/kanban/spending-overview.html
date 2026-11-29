@@ -36,13 +36,14 @@
 
 <div class="board">
   <section class="col blocked">
-    <h2>Blocked - 3</h2>
-    <article class="card"><h3>T5 - Category confidence + review</h3><p class="branch">feat/category-review</p><p>Migration 0036, review queue, inline fix, one-tap rule.</p><p>Gate: worker + frontend tests + lint → review → PR.</p></article>
+    <h2>Blocked - 2</h2>
     <article class="card"><h3>T6 - History cleanup + merge/rename</h3><p class="branch">feat/category-history-cleanup</p><p>Migration 0037, audit, bounded history pass, Settings.</p><p>Gate: worker + frontend tests + lint → review → PR.</p></article>
     <article class="card"><h3>T7 - Reports cutover + docs</h3><p class="branch">feat/reports-cutover</p><p>Redirects, sidebar, Budget Detail summary, E2E, docs.</p><p>Gate: E2E + tests + lint → review → PR.</p></article>
   </section>
   <section class="col progress"><h2>In progress - 0</h2><p class="empty">Nothing starts until the previous task passes its review gate.</p></section>
-  <section class="col review"><h2>In review - 0</h2><p class="empty">A task lands here after tests + lint pass and a reviewer is dispatched.</p></section>
+  <section class="col review"><h2>In review - 1</h2>
+    <article class="card" style="border-left-color:var(--review)"><h3>T5 - Category confidence + review</h3><p class="branch">feat/category-review</p><p>Migration 0036, review queue, inline fix, one-tap rule. Worker 455 passed, frontend 132 passed, lint clean. Independent review before the PR.</p><p>Gate: review → PR in the gh stack.</p></article>
+  </section>
   <section class="col done"><h2>Done - 4</h2>
     <article class="card" style="border-left-color:var(--done)"><h3>T1 - Spending report API</h3><p class="branch">feat/spending-report-api</p><p>12/12 focused, ledger 15/15, full worker suite 452 passed / 8 skipped; tsc and biome clean. <a href="https://github.com/tanmaydatta/split-expense-with-wife/pull/156">PR #156</a>.</p><p>Review findings fixed and pinned with regression tests.</p></article>
     <article class="card" style="border-left-color:var(--done)"><h3>T2 - Reports shell + headline</h3><p class="branch">feat/reports-headline</p><p>RTL 10/10, full frontend 125 passed / 2 skipped, tsc and ESLint clean. <a href="https://github.com/tanmaydatta/split-expense-with-wife/pull/157">PR #157</a>.</p><p>Review fixes: mine-view delta, invalid params, date persistence.</p></article>

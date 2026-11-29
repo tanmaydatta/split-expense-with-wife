@@ -21,6 +21,7 @@ export type BackfillSnapshot = Omit<
 export type BackfillDecision = {
 	categoryId: string;
 	source: "linked" | "scheduled" | "rule" | "ai";
+	confidence?: number;
 };
 export type BackfillPlan = {
 	id: string;
@@ -143,9 +144,18 @@ export async function planBackfillComponent(
 		if (rule) decision = { categoryId: rule.categoryId, source: "rule" };
 	}
 	if (!decision) {
-		const slug = await classifyCategory(env, "", selectedDescription);
-		const category = categories.find((c) => c.slug === slug && !c.archivedAt);
-		if (category) decision = { categoryId: category.id, source: "ai" };
+		const prediction = await classifyCategory(env, "", selectedDescription);
+		const category = prediction
+			? categories.find(
+					(c) => c.slug === prediction.category && !c.archivedAt,
+				)
+			: undefined;
+		if (category)
+			decision = {
+				categoryId: category.id,
+				source: "ai",
+				confidence: prediction?.confidence,
+			};
 	}
 	const category = categories.find((c) => c.id === decision?.categoryId);
 	return decision && category

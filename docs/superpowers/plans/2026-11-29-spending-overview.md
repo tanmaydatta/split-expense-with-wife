@@ -4,7 +4,7 @@
 
 **Goal:** Add one `/reports` screen that shows Spent, Funded, Left, a category/merchant breakdown, and a monthly trend from the unified ledger, with a visible category-quality review loop.
 
-**Architecture:** A read-only `POST /spending_report` aggregates the same ledger arms that `ledger_list` uses (purchase + standalone budget adjustment; transfers excluded), so linked expense/budget pairs count once. The frontend adds `/reports` and a review route; a later task adds `confidence`/`review_state` sidecars and a bounded history-review pass. No accounting tables or split maths change.
+**Architecture:** A read-only `POST /spending_report` aggregates the same ledger arms that `ledger_list` uses (purchase + standalone budget adjustment; transfers excluded), so linked expense/budget pairs count once. The frontend adds `/reports` and a review route; Task 5 adds `confidence`/`review_state` sidecars and the review queue, and Task 6 adds the bounded history pass. No accounting tables or split maths change.
 
 **Tech Stack:** Cloudflare Workers, D1, Drizzle, TypeScript, React 18, TanStack Query, Recharts, styled-components/`components/ui`, Vitest (`@cloudflare/vitest-pool-workers`), Jest/RTL, Playwright, Yarn.
 
@@ -161,7 +161,7 @@ export interface SpendingReviewResponse { rows: SpendingReviewRow[]; total: numb
 - [ ] **Step 1: Write failing tests** in `cf-worker/src/tests/spending-review.test.ts`: AI acceptance stores `confidence` and `review_state='suggested'`; manual stores `trusted`; manual is never overwritten by AI; `/spending_review` sorts by amount desc and returns only spend rows needing review; fixing via `record-category` with the correct version clears the row; stale version 409; foreign group 404; report `coverage.toReview` decreases after the fix.
 - [ ] **Step 2: Run** `cd cf-worker && yarn test src/tests/spending-review.test.ts`; verify it fails.
 - [ ] **Step 3: Add migration** `cf-worker/src/db/migrations/0036_record_category_review.sql`: `confidence INTEGER`, `review_state TEXT NOT NULL DEFAULT 'trusted'`, `reviewed_at TEXT`, plus `CREATE INDEX record_categories_review_idx ON record_categories(group_id, review_state)`. Update `schema.ts`. Existing rows stay `trusted`; Task 6 flags history.
-- [ ] **Step 4: Return confidence from AI** (`acceptedCategoryAnswer` → `{ category, probability }`), store it in `decideCategory`; set `review_state` by source (`manual|rule|scheduled|linked → trusted`, `ai|provider → suggested`, `uncategorised → needs_review`). Keep AI failures non-blocking.
+- [ ] **Step 4: Return confidence from AI** (`acceptedCategoryAnswer` → `{ category, confidence }`, where confidence is 0–100), store it on the sidecar; set `review_state` by source (`manual|rule|scheduled|linked → trusted`, `ai|provider → suggested`, `uncategorised → needs_review`). Keep AI failures non-blocking.
 - [ ] **Step 5: Extend** the report coverage with `toReview` and `lowConfidence` (optional fields, additive) and add `handlers/spending-review.ts` with `POST /spending_review`.
 - [ ] **Step 6: Write failing UI tests** in `src/pages/Reports/Review.test.tsx`: queue order; inline category select; "always categorise <merchant> as <category>" creates a rule; progress updates after save; error/409 message; empty state.
 - [ ] **Step 7: Implement** `useSpendingReview`, `src/pages/Reports/Review.tsx`, route `/reports/review`, and enable the `Review` button on `/reports` with the count.
