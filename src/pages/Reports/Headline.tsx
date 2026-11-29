@@ -1,6 +1,7 @@
 import type { SpendingReportResponse } from "split-expense-shared-types";
 import { Surface, UiButton } from "@/components/ui";
 import type { SpendingView } from "./period";
+import { isSoFar } from "./period";
 
 const money = (amount: number, currency: string) =>
 	new Intl.NumberFormat("en-GB", {
@@ -14,15 +15,35 @@ function Delta({
 	changePct,
 	previousSpend,
 	currency,
+	view,
+	dateTo,
 }: Pick<SpendingReportResponse["totals"], "changePct" | "previousSpend"> & {
 	currency: string;
+	view: SpendingView;
+	dateTo: string;
 }) {
 	if (previousSpend === null || changePct === null)
-		return <p className="reports-delta reports-delta-muted">No previous period to compare</p>;
-	const up = changePct >= 0;
+		return (
+			<p className="reports-delta reports-delta-muted">
+				{view === "mine"
+					? "Household comparison unavailable"
+					: "No previous period to compare"}
+			</p>
+		);
+	if (Math.abs(changePct) < 0.005)
+		return <p className="reports-delta reports-delta-muted">No change vs previous period</p>;
+	const up = changePct > 0;
+	const comparison = `vs previous period${isSoFar(dateTo) ? " to date" : ""}`;
+	if (view === "mine")
+		return (
+			<p className="reports-delta reports-delta-muted">
+				Household was {up ? "▲" : "▼"} {Math.abs(changePct).toFixed(1)}%{" "}
+				{comparison} ({money(previousSpend, currency)} then)
+			</p>
+		);
 	return (
 		<p className={`reports-delta ${up ? "reports-delta-up" : "reports-delta-down"}`}>
-			{up ? "▲" : "▼"} {Math.abs(changePct).toFixed(1)}% vs previous period
+			{up ? "▲" : "▼"} {Math.abs(changePct).toFixed(1)}% {comparison}
 			<span> ({money(previousSpend, currency)} then)</span>
 		</p>
 	);
@@ -63,7 +84,7 @@ export function Headline({
 					My share
 				</UiButton>
 			</div>
-			<div className="reports-totals" aria-label="Spending totals">
+			<div className="reports-totals" role="group" aria-label="Spending totals">
 				<Surface>
 					<h2>Spent</h2>
 					<strong>{money(spent, currency)}</strong>
@@ -71,6 +92,8 @@ export function Headline({
 						changePct={totals.changePct}
 						previousSpend={totals.previousSpend}
 						currency={currency}
+						view={view}
+						dateTo={data.dateTo}
 					/>
 					{view === "mine" && totals.householdOnlySpend > 0 && (
 						<p className="reports-help">
@@ -91,15 +114,20 @@ export function Headline({
 				</Surface>
 			</div>
 			<Surface className="reports-coverage">
-				<p>
-					{coverage.count === 0
-						? "No spend in this period"
-						: `${percent}% categorised · ${money(coverage.uncategorised, currency)} uncategorised`}
-				</p>
+				<div className="reports-coverage-copy">
+					<p>
+						{coverage.count === 0
+							? "No spend in this period"
+							: `${percent}% categorised · ${money(coverage.uncategorised, currency)} uncategorised`}
+					</p>
+					<span id="reports-review-help" className="reports-help">
+						Category review arrives in a later change.
+					</span>
+				</div>
 				<UiButton
 					type="button"
 					disabled
-					title="Review arrives in a later change"
+					aria-describedby="reports-review-help"
 				>
 					Review
 				</UiButton>

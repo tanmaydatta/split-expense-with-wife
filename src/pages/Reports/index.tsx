@@ -14,13 +14,49 @@ import {
 import { useSpendingReport } from "@/hooks/useSpendingReport";
 import { Headline } from "./Headline";
 import { ScopeBar, type ReportScope } from "./ScopeBar";
-import {
-	resolvePeriod,
-	type SpendingView,
-} from "./period";
+import { resolvePeriod, type SpendingView } from "./period";
 import "./index.css";
 
 type ReportUpdate = Partial<ReportScope> & { view?: SpendingView };
+
+function ReportsHeader() {
+	return (
+		<header>
+			<UiPageTitle>Reports</UiPageTitle>
+			<UiPageDescription>
+				How much was spent, what funded it, and what is left. One currency at a
+				time.
+			</UiPageDescription>
+		</header>
+	);
+}
+
+function ReportsShell({
+	budgets,
+	currencies,
+	value,
+	onScopeChange,
+	children,
+}: {
+	budgets: GroupBudgetData[];
+	currencies: string[];
+	value: ReportScope;
+	onScopeChange: (next: ReportUpdate) => void;
+	children: React.ReactNode;
+}) {
+	return (
+		<main className="reports-page">
+			<ReportsHeader />
+			<ScopeBar
+				budgets={budgets}
+				currencies={currencies}
+				value={value}
+				onChange={onScopeChange}
+			/>
+			{children}
+		</main>
+	);
+}
 
 export function ReportsView({
 	data,
@@ -40,22 +76,14 @@ export function ReportsView({
 	onViewChange: (view: SpendingView) => void;
 }) {
 	return (
-		<main className="reports-page">
-			<header>
-				<UiPageTitle>Reports</UiPageTitle>
-				<UiPageDescription>
-					How much was spent, what funded it, and what is left. One currency at a
-					time.
-				</UiPageDescription>
-			</header>
-			<ScopeBar
-				budgets={budgets}
-				currencies={currencies}
-				value={value}
-				onChange={onScopeChange}
-			/>
+		<ReportsShell
+			budgets={budgets}
+			currencies={currencies}
+			value={value}
+			onScopeChange={onScopeChange}
+		>
 			<Headline data={data} view={view} onViewChange={onViewChange} />
-		</main>
+		</ReportsShell>
 	);
 }
 
@@ -67,17 +95,21 @@ export default function Reports() {
 			GroupBudgetData & { deleted?: string | null }
 		>
 	).filter((budget) => !budget.deleted);
-	const currencies = state?.extra?.currencies?.length
-		? state.extra.currencies
-		: ["GBP"];
 	const defaultCurrency =
 		(state?.extra?.group?.metadata as { defaultCurrency?: string } | undefined)
-			?.defaultCurrency ??
-		currencies[0] ??
-		"GBP";
+			?.defaultCurrency ?? "GBP";
+	const currencies = Array.from(
+		new Set([defaultCurrency, ...(state?.extra?.currencies ?? [])]),
+	);
 	const period = resolvePeriod(params);
-	const budgetId = params.get("budget") ?? "";
-	const currency = params.get("currency") ?? defaultCurrency;
+	const rawBudget = params.get("budget");
+	const budgetId = budgets.some((budget) => budget.id === rawBudget)
+		? (rawBudget as string)
+		: "";
+	const rawCurrency = params.get("currency");
+	const currency = currencies.includes(rawCurrency ?? "")
+		? (rawCurrency as string)
+		: defaultCurrency;
 	const view: SpendingView =
 		params.get("view") === "mine" ? "mine" : "household";
 	const scope: ReportScope = { budgetId, ...period, currency };
@@ -108,29 +140,25 @@ export default function Reports() {
 
 	if (query.isLoading) {
 		return (
-			<main className="reports-page">
-				<header>
-					<UiPageTitle>Reports</UiPageTitle>
-					<UiPageDescription>
-						How much was spent, what funded it, and what is left. One currency at
-						a time.
-					</UiPageDescription>
-				</header>
+			<ReportsShell
+				budgets={budgets}
+				currencies={currencies}
+				value={scope}
+				onScopeChange={update}
+			>
 				<p role="status">Loading spending report…</p>
-			</main>
+			</ReportsShell>
 		);
 	}
 
 	if (query.isError) {
 		return (
-			<main className="reports-page">
-				<header>
-					<UiPageTitle>Reports</UiPageTitle>
-					<UiPageDescription>
-						How much was spent, what funded it, and what is left. One currency at
-						a time.
-					</UiPageDescription>
-				</header>
+			<ReportsShell
+				budgets={budgets}
+				currencies={currencies}
+				value={scope}
+				onScopeChange={update}
+			>
 				<Surface>
 					<p role="alert">
 						{query.error instanceof Error
@@ -141,11 +169,24 @@ export default function Reports() {
 						Try again
 					</UiButton>
 				</Surface>
-			</main>
+			</ReportsShell>
 		);
 	}
 
-	if (!query.data) return null;
+	if (!query.data) {
+		return (
+			<ReportsShell
+				budgets={budgets}
+				currencies={currencies}
+				value={scope}
+				onScopeChange={update}
+			>
+				<Surface>
+					<p role="status">No spending report is available for this scope.</p>
+				</Surface>
+			</ReportsShell>
+		);
+	}
 
 	return (
 		<ReportsView

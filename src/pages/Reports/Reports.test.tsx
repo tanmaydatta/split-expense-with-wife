@@ -110,6 +110,12 @@ it("switches to My share and labels budget-only spend", () => {
 		screen.getByText(/£300\.00 budget-only spend is household only/),
 	).toBeInTheDocument();
 	expect(
+		screen.getByText(/Household was ▲ 8\.0% vs previous period/),
+	).toBeInTheDocument();
+	expect(
+		screen.queryByText(/^▲ 8\.0% vs previous period/),
+	).not.toBeInTheDocument();
+	expect(
 		screen.getByText(/1 Nov 2026 – 29 Nov 2026 · GBP · so far/),
 	).toBeInTheDocument();
 });
@@ -124,7 +130,7 @@ it("emits scope changes for budget, period and currency", () => {
 			onChange={onChange}
 		/>,
 	);
-	fireEvent.change(screen.getByLabelText("Budget scope"), {
+	fireEvent.change(screen.getByLabelText("Budget"), {
 		target: { value: "house" },
 	});
 	expect(onChange).toHaveBeenCalledWith({ budgetId: "house" });
@@ -141,6 +147,15 @@ it("emits scope changes for budget, period and currency", () => {
 		target: { value: "USD" },
 	});
 	expect(onChange).toHaveBeenCalledWith({ currency: "USD" });
+
+	fireEvent.change(screen.getByLabelText("Date from"), {
+		target: { value: "2026-11-02" },
+	});
+	expect(onChange).toHaveBeenLastCalledWith({
+		preset: "custom",
+		dateFrom: "2026-11-02",
+		dateTo: scope.dateTo,
+	});
 });
 
 it("renders loading and error states for the connected page", () => {
@@ -173,6 +188,53 @@ it("renders loading and error states for the connected page", () => {
 	expect(screen.getByRole("alert")).toHaveTextContent("Report failed");
 	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 	expect(refetch).toHaveBeenCalled();
+});
+
+it("falls back from invalid scope params and keeps controls on the error state", () => {
+	(useSpendingReport as jest.Mock).mockReturnValue({
+		isLoading: false,
+		isError: true,
+		error: new Error("Bad scope"),
+		refetch: jest.fn(),
+	});
+	render(
+		<MemoryRouter
+			initialEntries={["/reports?budget=gone&currency=XXX"]}
+		>
+			<Reports />
+		</MemoryRouter>,
+	);
+	const input = (useSpendingReport as jest.Mock).mock.calls.at(-1)?.[0];
+	expect(input.budgetId).toBeUndefined();
+	expect(input.currency).toBe("GBP");
+	expect(screen.getByLabelText("Budget")).toBeInTheDocument();
+});
+
+it("refetches with the selected budget and currency", () => {
+	(useSpendingReport as jest.Mock).mockReturnValue({
+		isLoading: false,
+		isError: false,
+		data,
+	});
+	render(
+		<MemoryRouter initialEntries={["/reports"]}>
+			<Reports />
+		</MemoryRouter>,
+	);
+
+	fireEvent.change(screen.getByLabelText("Budget"), {
+		target: { value: "house" },
+	});
+	expect(
+		(useSpendingReport as jest.Mock).mock.calls.at(-1)?.[0].budgetId,
+	).toBe("house");
+
+	fireEvent.change(screen.getByLabelText("Currency"), {
+		target: { value: "USD" },
+	});
+	expect(
+		(useSpendingReport as jest.Mock).mock.calls.at(-1)?.[0].currency,
+	).toBe("USD");
 });
 
 it("renders the report data from the connected page", () => {

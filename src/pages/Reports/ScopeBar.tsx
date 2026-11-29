@@ -36,7 +36,7 @@ export function ScopeBar({
 				<FieldLabel>
 					Budget
 					<select
-						aria-label="Budget scope"
+						aria-label="Budget"
 						value={value.budgetId}
 						onChange={(event) => onChange({ budgetId: event.target.value })}
 					>
@@ -57,7 +57,11 @@ export function ScopeBar({
 							const preset = event.target.value as PeriodPreset;
 							onChange(
 								preset === "custom"
-									? { preset }
+									? {
+											preset,
+											dateFrom: value.dateFrom,
+											dateTo: value.dateTo,
+										}
 									: { preset, ...periodRange(preset) },
 							);
 						}}
@@ -79,9 +83,10 @@ export function ScopeBar({
 							onChange({
 								preset: "custom",
 								dateFrom: event.target.value,
-								...(event.target.value > value.dateTo
-									? { dateTo: event.target.value }
-									: {}),
+								dateTo:
+									event.target.value > value.dateTo
+										? event.target.value
+										: value.dateTo,
 							})
 						}
 					/>
@@ -96,9 +101,10 @@ export function ScopeBar({
 							onChange({
 								preset: "custom",
 								dateTo: event.target.value,
-								...(event.target.value < value.dateFrom
-									? { dateFrom: event.target.value }
-									: {}),
+								dateFrom:
+									event.target.value < value.dateFrom
+										? event.target.value
+										: value.dateFrom,
 							})
 						}
 					/>

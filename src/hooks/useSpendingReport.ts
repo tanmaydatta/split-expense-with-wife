@@ -7,14 +7,13 @@ import type {
 import { typedApi } from "@/utils/api";
 
 /** Server state for the spending overview. One currency, one period. */
-export function useSpendingReport(input: SpendingReportRequest, enabled = true) {
+export function useSpendingReport(input: SpendingReportRequest) {
 	const identity = useSelector(
 		(state: ReduxState) =>
 			`${state.value?.extra?.currentUser?.id ?? ""}:${state.value?.extra?.group?.groupid ?? ""}:${state.value?.session?.id ?? ""}`,
 	);
 	return useQuery({
 		queryKey: ["spending-report", identity, input],
-		enabled,
 		staleTime: 60_000,
 		retry: false,
 		queryFn: () => typedApi.post("/spending_report", input),
