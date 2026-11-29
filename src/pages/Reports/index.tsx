@@ -16,6 +16,7 @@ import { useSpendingReport } from "@/hooks/useSpendingReport";
 import { Breakdown, type BreakdownMode } from "./Breakdown";
 import { Headline } from "./Headline";
 import { ScopeBar, type ReportScope } from "./ScopeBar";
+import { Trends } from "./Trends";
 import { resolvePeriod, type SpendingView } from "./period";
 import "./index.css";
 
@@ -86,6 +87,11 @@ export function ReportsView(props: {
 				data={props.data}
 				mode={mode}
 				onModeChange={setMode}
+			/>
+			<Trends
+				currency={props.data.currency}
+				budgetId={props.data.budgetId ?? undefined}
+				dateTo={props.data.dateTo}
 			/>
 		</ReportsShell>
 	);

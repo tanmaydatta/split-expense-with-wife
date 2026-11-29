@@ -9,11 +9,11 @@
 
 | Blocked | In progress | In review | Done |
 | --- | --- | --- | --- |
-| T4, T5, T6, T7 | - | - | T1, T2, T3 |
+| T5, T6, T7 | - | T4 | T1, T2, T3 |
 
 ## Current focus
 
-**T3 done** - [PR #159](https://github.com/tanmaydatta/split-expense-with-wife/pull/159), stacked on T2. Reports 16/16, full frontend 117 passed / 2 skipped, worker 452 passed / 8 skipped. Next: T4 (monthly trend), stacked on this branch.
+**T4 - Monthly trend** (`feat/reports-trends`): Reports 20/20, full frontend 122 passed / 2 skipped, tsc + ESLint clean. Independent review before the PR.
 
 ## Tasks
 

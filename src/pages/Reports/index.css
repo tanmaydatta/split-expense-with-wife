@@ -187,3 +187,51 @@
 		grid-column: 2;
 	}
 }
+.reports-trends-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin-bottom: 12px;
+}
+.reports-trends-head h2 {
+	margin: 0;
+	font-size: 18px;
+}
+.reports-trends-chart {
+	width: 100%;
+	min-width: 0;
+}
+.reports-trends-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	list-style: none;
+	padding: 0;
+	margin: 4px 0 0;
+	font-size: 13px;
+}
+.reports-trends-legend li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.reports-trends-swatch {
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+	flex: 0 0 10px;
+}
+.reports-trends-callout {
+	margin: 8px 0 0;
+	font-weight: 650;
+}
+@media (max-width: 600px) {
+	.reports-trends-head {
+		align-items: flex-start;
+	}
+	.reports-trends-chart {
+		margin-left: -8px;
+	}
+}

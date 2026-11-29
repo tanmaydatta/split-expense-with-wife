@@ -130,7 +130,7 @@ export interface SpendingReportResponse {
 **Branch:** `feat/reports-trends` (on top of Task 3)
 **Deliverable:** the Trends band: stacked monthly spend, 6M/1Y/All, current month marked "so far", one change callout.
 
-**Interfaces:** `Trends({ data, range, onRangeChange, categoryId, onCategoryChange })`. Default range `6M`. The chart uses `data.months` and `data.categories`; the callout compares the latest complete month with the mean of the previous three complete months.
+**Interfaces:** `Trends({ currency, budgetId, dateTo })`. Range `6M | 1Y | All`; `All` is capped at 12 months by the report API's 366-day limit and is tooltipped accordingly. The chart uses its own `useSpendingReport` query over the longer range; the latest complete month is compared with the mean of the previous three complete months.
 
 - [ ] **Step 1: Write failing tests** in `src/pages/Reports/Trends.test.tsx`: 6 bars for 6M; 12 for 1Y; `All` uses every returned month; current month labelled "so far"; no-data message; callout names the category and signed amount; selecting a category filters the stack; mobile height/labels.
 - [ ] **Step 2: Run** the focused test; verify it fails.

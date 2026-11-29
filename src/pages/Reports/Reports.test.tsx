@@ -10,6 +10,7 @@ import type { SpendingView } from "./period";
 jest.mock("@/hooks/useSpendingReport", () => ({
 	useSpendingReport: jest.fn(),
 }));
+jest.mock("./Trends", () => ({ Trends: () => <div>Trends</div> }));
 jest.mock("react-redux", () => ({
 	useSelector: (selector: (state: unknown) => unknown) =>
 		selector({
