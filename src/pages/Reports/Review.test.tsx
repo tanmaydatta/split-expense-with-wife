@@ -53,6 +53,7 @@ const data: SpendingReviewResponse = {
 function renderView(overrides: Partial<Parameters<typeof ReviewView>[0]> = {}) {
 	const onSave = jest.fn();
 	const onRule = jest.fn();
+	const onHistory = jest.fn();
 	render(
 		<MemoryRouter>
 			<ReviewView
@@ -61,13 +62,15 @@ function renderView(overrides: Partial<Parameters<typeof ReviewView>[0]> = {}) {
 				pending={false}
 				notice=""
 				error=""
+				history=""
 				onSave={onSave}
 				onRule={onRule}
+				onHistory={onHistory}
 				{...overrides}
 			/>
 		</MemoryRouter>,
 	);
-	return { onSave, onRule };
+	return { onSave, onRule, onHistory };
 }
 
 it("shows the queue amount, rows and AI confidence", () => {
@@ -92,10 +95,12 @@ it("saves a chosen category and offers a description rule", () => {
 });
 
 it("keeps the always-categorise action disabled without a category", () => {
-	renderView();
+	const { onHistory } = renderView();
 	expect(
 		screen.getAllByRole("button", { name: "Always categorise" })[0],
 	).toBeDisabled();
+	fireEvent.click(screen.getByRole("button", { name: "Review history" }));
+	expect(onHistory).toHaveBeenCalled();
 });
 
 it("shows the empty, notice and error states", () => {
@@ -103,8 +108,10 @@ it("shows the empty, notice and error states", () => {
 		data: { rows: [], total: 0, toReviewAmount: 0 },
 		notice: "Category saved.",
 		error: "Category changed. Refresh and try again.",
+		history: "3 entries flagged for review.",
 	});
 	expect(screen.getByText("Nothing to review in this period.")).toBeInTheDocument();
-	expect(screen.getByRole("status")).toHaveTextContent("Category saved.");
+	expect(screen.getByText("Category saved.")).toBeInTheDocument();
 	expect(screen.getByRole("alert")).toHaveTextContent("Category changed");
+	expect(screen.getByText("3 entries flagged for review.")).toBeInTheDocument();
 });

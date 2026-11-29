@@ -5,7 +5,7 @@ import { handleSpendingReport } from "./handlers/spending-report";
 import { handleSpendingReview } from "./handlers/spending-review";
 import { handleCategoryInsights } from "./handlers/category-insights";
 import { handleCategoryJobs } from "./handlers/category-jobs";
-import { handleCategories, handleRecordCategory } from "./handlers/categories";
+import { handleCategories, handleCategoryReviewHistory, handleRecordCategory } from "./handlers/categories";
 import { handleBankInbox, handleBankTransactionGet, handleBankRecordLink, handleBankProvisionalSave, handleBankProvisionalCancel, handleBankDraftCandidates } from "./handlers/bank-inbox";
 import { auth } from "./auth";
 import {
@@ -275,6 +275,7 @@ async function handleApiRoutes(
         "category-insights": { methods: ["POST"], handler: handleCategoryInsights },
         "category-jobs": { methods: ["GET", "POST"], handler: handleCategoryJobs },
         "categories": { methods: ["GET", "POST"], handler: handleCategories },
+        "categories/review-history": { methods: ["POST"], handler: handleCategoryReviewHistory },
         "record-category": { methods: ["POST"], handler: handleRecordCategory },
         "bank-import/record-link": { methods: ["GET"], handler: handleBankRecordLink },
         "bank-import/provisional": { methods: ["POST"], handler: handleBankProvisionalSave },

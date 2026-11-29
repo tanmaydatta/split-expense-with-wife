@@ -16,6 +16,18 @@ jest.mock("@/hooks/useCategories", () => ({
 					excludeFromInsights: false,
 					archivedAt: "2026-01-01",
 				},
+				{
+					id: "pets",
+					name: "Pets",
+					excludeFromInsights: false,
+					archivedAt: null,
+				},
+				{
+					id: "animals",
+					name: "Animals",
+					excludeFromInsights: false,
+					archivedAt: null,
+				},
 			],
 		},
 	}),
@@ -46,5 +58,46 @@ it("sends only an explicit category exclusion patch and invalidates category/ins
 	await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["category-insights"] }));
 	expect(spy).toHaveBeenCalledWith({ queryKey: ["categories"] });
 	expect(screen.getByText("Household movements · archived")).toBeInTheDocument();
+	client.clear();
+});
+
+it("renames and merges categories with a confirmation", async () => {
+	(api.post as jest.Mock).mockResolvedValue({ data: {} });
+	const client = new QueryClient();
+	render(
+		<QueryClientProvider client={client}>
+			<ThemeProvider theme={theme}>
+				<CategoriesSection />
+			</ThemeProvider>
+		</QueryClientProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Rename Pets" }));
+	fireEvent.change(screen.getByLabelText("New name for Pets"), {
+		target: { value: "Pet care" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+	await waitFor(() =>
+		expect(api.post).toHaveBeenCalledWith("/categories", {
+			action: "rename",
+			id: "pets",
+			name: "Pet care",
+		}),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Merge Pets" }));
+	fireEvent.change(screen.getByLabelText("Merge Pets into"), {
+		target: { value: "animals" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Merge category" }));
+	expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+		"Move saved entries and rules from Pets into Animals",
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Merge", exact: true }));
+	await waitFor(() =>
+		expect(api.post).toHaveBeenCalledWith("/categories", {
+			action: "merge",
+			sourceId: "pets",
+			targetId: "animals",
+		}),
+	);
 	client.clear();
 });

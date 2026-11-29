@@ -21,6 +21,9 @@
 .category-rule-row {margin-top:12px;}
 @media(max-width:600px){.category-settings-list{grid-template-columns:1fr}.category-settings-create{flex-wrap:wrap}.category-settings-create label{flex-basis:100%}}
 
-.category-settings-identity { min-width:0; flex:1; display:grid; gap:8px; }
+.category-settings-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.category-settings-inline { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.category-settings-inline input, .category-settings-inline select { min-height: 36px; padding: 6px 8px; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-sm); background: var(--ui-surface); color: var(--ui-text); font: inherit; }
+
 .category-settings .category-insight-exclusion { display:flex; flex-direction:row; align-items:center; gap:8px; font-size:12px; }
 .category-insight-exclusion input[type="checkbox"] { width:18px; height:18px; flex:0 0 18px; margin:0; }

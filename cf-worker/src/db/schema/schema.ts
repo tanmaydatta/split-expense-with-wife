@@ -73,6 +73,12 @@ export const categoryRules = sqliteTable("category_rules", {
  createdBy: text("created_by").notNull(), createdAt: text("created_at").notNull().default("CURRENT_TIMESTAMP"),
 }, table => [foreignKey({columns:[table.groupId,table.categoryId],foreignColumns:[groupCategories.groupId,groupCategories.id]})]);
 
+export const categoryAudit = sqliteTable("category_audit", {
+ id: text("id").primaryKey(), groupId: text("group_id").notNull().references(() => groups.groupid),
+ action: text("action").notNull(), sourceId: text("source_id"), targetId: text("target_id"),
+ actorId: text("actor_id").notNull(), createdAt: text("created_at").notNull().default("CURRENT_TIMESTAMP"),
+ payload: text("payload"),
+}, table => [index("category_audit_group_created_idx").on(table.groupId,table.createdAt),index("category_audit_group_source_idx").on(table.groupId,table.sourceId)]);
 export const transactions = sqliteTable(
 	"transactions",
 	{

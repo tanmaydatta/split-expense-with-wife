@@ -1,4 +1,5 @@
 import budgetTransfersMigration from "../db/migrations/0035_budget_transfers.sql?raw";
+import categoryAuditMigration from "../db/migrations/0037_category_audit.sql?raw";
 import categoryInsightsExclusionMigration from "../db/migrations/0034_category_insight_exclusions.sql?raw";
 import categoryJobsMigration from "../db/migrations/0033_category_jobs.sql?raw";
 import categoryPagingMigration from "../db/migrations/0032_category_maintenance_paging.sql?raw";
@@ -268,6 +269,7 @@ export async function setupDatabase(env: Env): Promise<void> {
  for(const [column,definition] of [["confidence","INTEGER"],["review_state","TEXT NOT NULL DEFAULT 'trusted'"],["reviewed_at","TEXT"]] as const)
   if(!recordCategoryNames.has(column))await env.DB.prepare(`ALTER TABLE record_categories ADD COLUMN ${column} ${definition}`).run();
  await env.DB.prepare("CREATE INDEX IF NOT EXISTS record_categories_review_idx ON record_categories(group_id,review_state)").run();
+ for(const query of categoryAuditMigration.split("--> statement-breakpoint").map(q=>q.trim()).filter(Boolean)) await env.DB.prepare(query.replace("CREATE TABLE ","CREATE TABLE IF NOT EXISTS ").replace(/CREATE INDEX (?!IF NOT EXISTS )/,"CREATE INDEX IF NOT EXISTS ")).run();
 }
 
 // Complete database cleanup - ensures total isolation between tests
@@ -278,6 +280,7 @@ export async function completeCleanupDatabase(env: Env): Promise<void> {
  await env.DB.exec("DELETE FROM budget_transfers");
  await env.DB.exec("DELETE FROM category_job_items");
  await env.DB.exec("DELETE FROM category_jobs");
+ await env.DB.exec("DELETE FROM category_audit");
  await env.DB.exec("DELETE FROM record_categories");
  await env.DB.exec("DELETE FROM category_rules");
  await env.DB.exec("DELETE FROM group_categories");
