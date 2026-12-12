@@ -1,4 +1,11 @@
-import { render, screen, fireEvent, configure } from "@testing-library/react";
+import {
+	render,
+	screen,
+	fireEvent,
+	configure,
+	within,
+	waitFor,
+} from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
@@ -6,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "styled-components";
 import { theme } from "@/components/theme";
 import Dashboard from "./index";
+import { typedApi } from "@/utils/api";
 
 jest.mock("@/utils/api", () => ({
 	__esModule: true,
@@ -19,12 +27,14 @@ jest.mock("@/utils/api", () => ({
 	},
 }));
 
-function renderDashboard(budgets = [{ id: "b1", budgetName: "House", name: "House" }]) {
-	const queryClient = new QueryClient({
-		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-	});
+type TestBudget = { id: string; budgetName: string; name: string };
+type TestUser = { id: string; firstName: string };
 
-	const store = configureStore({
+function createDashboardStore(
+	budgets: TestBudget[],
+	usersById: Record<string, TestUser>,
+) {
+	return configureStore({
 		reducer: () => ({
 			value: {
 				user: { id: "u1" },
@@ -38,14 +48,24 @@ function renderDashboard(budgets = [{ id: "b1", budgetName: "House", name: "Hous
 							defaultShare: { u1: 100 },
 						},
 					},
-					usersById: {
-						u1: { id: "u1", firstName: "Alice" },
-						u2: { id: "u2", firstName: "Bob" },
-					},
+					usersById,
 				},
 			},
 		}),
 	});
+}
+
+function renderDashboard(
+	budgets: TestBudget[] = [{ id: "b1", budgetName: "House", name: "House" }],
+	usersById: Record<string, TestUser> = {
+		u1: { id: "u1", firstName: "Alice" },
+		u2: { id: "u2", firstName: "Bob" },
+	},
+) {
+	const queryClient = new QueryClient({
+		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+	});
+	const store = createDashboardStore(budgets, usersById);
 
 	return render(
 		<Provider store={store}>
@@ -60,9 +80,10 @@ function renderDashboard(budgets = [{ id: "b1", budgetName: "House", name: "Hous
 	);
 }
 
+beforeAll(() => configure({ testIdAttribute: "data-test-id" }));
+afterAll(() => configure({ testIdAttribute: "data-testid" }));
+
 describe("Dashboard - Purchase-first transaction entry", () => {
-	beforeAll(() => configure({ testIdAttribute: "data-test-id" }));
-	afterAll(() => configure({ testIdAttribute: "data-testid" }));
 
 	it("renders purchase-first UI without legacy Add Expense / Update Budget checkboxes", async () => {
 		renderDashboard();
@@ -129,5 +150,150 @@ describe("Dashboard - Purchase-first transaction entry", () => {
 		expect(
 			screen.getByRole("button", { name: /Transfer/i }),
 		).toBeInTheDocument();
+	});
+
+});
+
+describe("Dashboard - multi-budget allocation", () => {
+	it("adds a second budget allocation row with an empty amount", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "House", name: "House" },
+			{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+		]);
+
+		fireEvent.change(await screen.findByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+
+		const firstRow = await screen.findByTestId("budget-allocation-row-0");
+		expect(within(firstRow).getByTestId("budget-radio-House")).toHaveAttribute(
+			"aria-checked",
+			"true",
+		);
+		expect(screen.getByTestId("budget-allocation-amount-0")).toHaveValue(100);
+		expect(screen.getByTestId("budget-allocation-remove-0")).toBeDisabled();
+		expect(
+			screen.queryByTestId("budget-allocation-row-1"),
+		).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByTestId("budget-allocation-add"));
+
+		const secondRow = await screen.findByTestId("budget-allocation-row-1");
+		expect(within(secondRow).getByTestId("budget-radio-House")).toHaveAttribute(
+			"aria-checked",
+			"false",
+		);
+		expect(screen.getByTestId("budget-allocation-amount-1")).toHaveValue(null);
+		expect(screen.getByTestId("budget-allocation-amount-0")).toHaveValue(100);
+		expect(
+			screen.getByTestId("budget-allocation-remove-0"),
+		).not.toBeDisabled();
+	});
+
+	it("shows the remaining amount as allocations are entered", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "House", name: "House" },
+			{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+		]);
+
+		fireEvent.change(await screen.findByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+		expect(screen.getByTestId("budget-allocation-remaining")).toHaveTextContent(
+			/Remaining:.*0\.00/,
+		);
+
+		fireEvent.click(screen.getByTestId("budget-allocation-add"));
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-1"), {
+			target: { value: "40" },
+		});
+		expect(screen.getByTestId("budget-allocation-remaining")).toHaveTextContent(
+			/Remaining:.*-.*40\.00/,
+		);
+
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-0"), {
+			target: { value: "60" },
+		});
+		expect(screen.getByTestId("budget-allocation-remaining")).toHaveTextContent(
+			/Remaining:.*0\.00/,
+		);
+	});
+
+	it("blocks submit until the allocations match the transaction amount", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "House", name: "House" },
+			{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+		]);
+
+		fireEvent.change(await screen.findByTestId("description-input"), {
+			target: { value: "Weekly shop" },
+		});
+		fireEvent.change(screen.getByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+
+		// One prefilled allocation covers the amount, so the form can submit.
+		expect(screen.getByTestId("submit-button")).not.toBeDisabled();
+
+		fireEvent.click(screen.getByTestId("budget-allocation-add"));
+		const secondRow = await screen.findByTestId("budget-allocation-row-1");
+		fireEvent.click(within(secondRow).getByTestId("budget-radio-Vacation"));
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-1"), {
+			target: { value: "40" },
+		});
+
+		expect(screen.getByTestId("budget-allocation-warning")).toHaveTextContent(
+			"Budget allocations must add up to the transaction amount",
+		);
+		expect(screen.getByTestId("submit-button")).toBeDisabled();
+
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-0"), {
+			target: { value: "60" },
+		});
+
+		expect(
+			screen.queryByTestId("budget-allocation-warning"),
+		).not.toBeInTheDocument();
+		expect(screen.getByTestId("submit-button")).not.toBeDisabled();
+	});
+
+	it("submits one signed budget allocation per row when balanced", async () => {
+		const post = typedApi.post as jest.Mock;
+		post.mockClear();
+		renderDashboard(
+			[
+				{ id: "b1", budgetName: "House", name: "House" },
+				{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+			],
+			{ u1: { id: "u1", firstName: "Alice" } },
+		);
+
+		fireEvent.change(await screen.findByTestId("description-input"), {
+			target: { value: "Weekly shop" },
+		});
+		fireEvent.change(screen.getByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+
+		fireEvent.click(screen.getByTestId("budget-allocation-add"));
+		const secondRow = await screen.findByTestId("budget-allocation-row-1");
+		fireEvent.click(within(secondRow).getByTestId("budget-radio-Vacation"));
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-1"), {
+			target: { value: "40" },
+		});
+		fireEvent.change(screen.getByTestId("budget-allocation-amount-0"), {
+			target: { value: "60" },
+		});
+
+		fireEvent.click(screen.getByTestId("submit-button"));
+
+		await waitFor(() => expect(post).toHaveBeenCalled());
+		const [url, payload] = post.mock.calls[0];
+		expect(url).toBe("/dashboard_submit");
+		expect(payload.budgets).toEqual([
+			{ budgetId: "b1", amount: -60 },
+			{ budgetId: "b2", amount: -40 },
+		]);
+		expect(payload.budget).toBeUndefined();
 	});
 });

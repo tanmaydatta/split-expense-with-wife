@@ -22,6 +22,8 @@ import {
 	PaidByField,
 	BudgetFields,
 	TransactionModeSelector,
+	BudgetAllocationFields,
+	useBudgetAllocations,
 } from "./FormFields";
 import { buildDefaultFormValues } from "./helpers";
 import {
@@ -165,7 +167,12 @@ function Dashboard(): JSX.Element {
 	const handleSubmit = createFormSubmitHandler(dashboardSubmit, data, {
 		categoryId,
 		mode: entryMode,
-		onSaved: () => setCategoryId(undefined),
+		onSaved: () => {
+			setCategoryId(undefined);
+			// Start the next entry from the transaction amount again rather than
+			// the allocations that were just submitted.
+			form.setFieldValue("budgetAllocations", undefined);
+		},
 		categoryVersions: Object.fromEntries(
 			Object.entries(retainedCategories.data ?? {}).map(([key, value]) => [
 				key,
@@ -233,6 +240,8 @@ function Dashboard(): JSX.Element {
 		(state: any) => state.values.updateBudget,
 	);
 	const users = useStore(form.store, (state: any) => state.values.users || []);
+	// Allocation rows drive the purchase-mode budget picker and the submit gate.
+	const allocation = useBudgetAllocations(form);
 
 	// Initialize form with session data when available
 	useEffect(() => {
@@ -410,12 +419,16 @@ function Dashboard(): JSX.Element {
 								</>
 							) : (
 								<>
-									<BudgetFields
-										form={form}
-										loading={loading}
-										updateBudget={updateBudget}
-										showCreditDebit={entryMode === "budget_adjustment"}
-									/>
+									{updateBudget && entryMode === "purchase" ? (
+										<BudgetAllocationFields form={form} loading={loading} />
+									) : (
+										<BudgetFields
+											form={form}
+											loading={loading}
+											updateBudget={updateBudget}
+											showCreditDebit={entryMode === "budget_adjustment"}
+										/>
+									)}
 									<PaidByField
 										form={form}
 										loading={loading}
@@ -442,7 +455,10 @@ function Dashboard(): JSX.Element {
 									}}
 									disabled={
 										loading ||
-										(Boolean(bankSource) && !addExpense && !updateBudget)
+										(Boolean(bankSource) && !addExpense && !updateBudget) ||
+										(!bankSource &&
+											entryMode === "purchase" &&
+											Boolean(allocation.issue))
 									}
 									className="submit-button"
 								>

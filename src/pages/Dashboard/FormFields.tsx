@@ -1,3 +1,7 @@
+import { useCallback, useMemo } from "react";
+import styled from "styled-components";
+import { useStore } from "@tanstack/react-form";
+import { Button } from "@/components/Button";
 import { Input } from "@/components/Form/Input";
 import { Select } from "@/components/Form/Select";
 import {
@@ -7,8 +11,13 @@ import {
 import { SelectBudget } from "@/SelectBudget";
 import { CreditDebit } from "./CreditDebit";
 import { CURRENCIES } from "split-expense-shared-types";
-import type { Currency, DashboardUser } from "split-expense-shared-types";
+import type {
+	BudgetAllocation,
+	Currency,
+	DashboardUser,
+} from "split-expense-shared-types";
 import type { TransactionEntryMode } from "./transactionModes";
+import { isBalanced, newAllocation, sumAllocations } from "./helpers";
 
 interface FormFieldsProps {
 	form: any;
@@ -343,6 +352,240 @@ export function ActionSelection({
 					Update Budget
 				</label>
 			</div>
+		</div>
+	);
+}
+
+export interface BudgetAllocationControls {
+	rows: BudgetAllocation[];
+	remaining: number;
+	issue: string;
+	updateRow: (index: number, patch: Partial<BudgetAllocation>) => void;
+	addRow: () => void;
+	removeRow: (index: number) => void;
+}
+
+// Allocation rows live in the form so the submit mapper can sign and forward
+// them. Until the user edits the list there is one implicit row mirroring
+// budgetId/amount, which keeps an untouched purchase on the legacy payload.
+export function useBudgetAllocations(form: any): BudgetAllocationControls {
+	const stored = useStore(
+		form.store,
+		(state: any) =>
+			state.values.budgetAllocations as BudgetAllocation[] | undefined,
+	);
+	const budgetId = useStore(
+		form.store,
+		(state: any) => state.values.budgetId as string | undefined,
+	);
+	const amount = useStore(
+		form.store,
+		(state: any) => state.values.amount as number | undefined,
+	);
+
+	const rows = useMemo<BudgetAllocation[]>(() => {
+		if (stored && stored.length > 0) {
+			return stored;
+		}
+		return [{ budgetId: budgetId ?? "", amount: amount ?? 0 }];
+	}, [stored, budgetId, amount]);
+
+	const commit = useCallback(
+		(next: BudgetAllocation[]) => {
+			form.setFieldValue("budgetAllocations", next);
+			// The shared schema still requires a single budgetId while updateBudget is set.
+			form.setFieldValue("budgetId", next[0]?.budgetId ?? "");
+		},
+		[form],
+	);
+
+	const updateRow = useCallback(
+		(index: number, patch: Partial<BudgetAllocation>) => {
+			commit(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+		},
+		[commit, rows],
+	);
+
+	const addRow = useCallback(
+		() => commit([...rows, newAllocation()]),
+		[commit, rows],
+	);
+
+	const removeRow = useCallback(
+		(index: number) => {
+			if (rows.length <= 1) return;
+			commit(rows.filter((_, i) => i !== index));
+		},
+		[commit, rows],
+	);
+
+	// Compare in integer cents so an exact split is not blocked by float drift.
+	const remaining = useMemo(
+		() =>
+			(Math.round((amount ?? 0) * 100) -
+				Math.round(sumAllocations(rows) * 100)) /
+			100,
+		[amount, rows],
+	);
+
+	const issue = useMemo(() => {
+		if (rows.some((row) => !row.budgetId)) {
+			return "Choose a budget for every allocation";
+		}
+		if (new Set(rows.map((row) => row.budgetId)).size !== rows.length) {
+			return "Each budget can only be allocated once";
+		}
+		if (!isBalanced(rows, amount ?? 0)) {
+			return "Budget allocations must add up to the transaction amount";
+		}
+		return "";
+	}, [rows, amount]);
+
+	return { rows, remaining, issue, updateRow, addRow, removeRow };
+}
+
+const AllocationRowLayout = styled.div`
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(110px, 150px) auto;
+	align-items: end;
+	gap: ${({ theme }) => theme.spacing.small};
+	margin-bottom: ${({ theme }) => theme.spacing.small};
+
+	@media (max-width: 600px) {
+		grid-template-columns: minmax(0, 1fr);
+		align-items: stretch;
+	}
+`;
+
+const AllocationAmountField = styled.div`
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+
+	label {
+		margin: 0 0 0.25rem;
+		font-size: ${({ theme }) => theme.fontSizes.small};
+		font-weight: 500;
+		color: ${({ theme }) => theme.colors.secondary};
+	}
+
+	input {
+		margin-bottom: 0;
+	}
+`;
+
+const AllocationStatus = styled.p<{ $invalid?: boolean }>`
+	margin: 0.25rem 0 0.5rem;
+	font-size: ${({ theme }) => theme.fontSizes.small};
+	line-height: 1.4;
+	color: ${({ $invalid, theme }) =>
+		$invalid ? theme.colors.danger : theme.colors.secondary};
+
+	strong {
+		color: ${({ $invalid, theme }) =>
+			$invalid ? theme.colors.danger : theme.colors.dark};
+	}
+`;
+
+const AllocationAddRow = styled.div`
+	display: flex;
+	justify-content: flex-start;
+	margin-bottom: ${({ theme }) => theme.spacing.small};
+
+	button {
+		flex: 0 0 auto;
+	}
+`;
+
+export function BudgetAllocationFields({
+	form,
+	loading,
+}: Pick<FormFieldsProps, "form" | "loading">) {
+	const { rows, remaining, issue, updateRow, addRow, removeRow } =
+		useBudgetAllocations(form);
+	const currency = useStore(
+		form.store,
+		(state: any) => state.values.currency as string | undefined,
+	);
+
+	const remainingLabel = useMemo(() => {
+		try {
+			return new Intl.NumberFormat("en", {
+				style: "currency",
+				currency: currency ?? "USD",
+			}).format(remaining);
+		} catch {
+			return remaining.toFixed(2);
+		}
+	}, [remaining, currency]);
+
+	return (
+		<div className="budget-allocation-fields" data-test-id="budget-selector">
+			<label>Budgets</label>
+			{rows.map((row, index) => (
+				<AllocationRowLayout
+					key={index}
+					data-test-id={`budget-allocation-row-${index}`}
+				>
+					<SelectBudget
+						budgetId={row.budgetId}
+						handleChangeBudget={(value: string) =>
+							updateRow(index, { budgetId: value })
+						}
+						disabled={loading}
+					/>
+					<AllocationAmountField>
+						<label htmlFor={`budget-allocation-amount-${index}`}>Amount</label>
+						<Input
+							id={`budget-allocation-amount-${index}`}
+							type="number"
+							inputMode="decimal"
+							placeholder="0.00"
+							step="0.01"
+							min="0"
+							data-test-id={`budget-allocation-amount-${index}`}
+							value={row.amount ? row.amount.toString() : ""}
+							onChange={(e) =>
+								updateRow(index, {
+									amount: e.target.value ? parseFloat(e.target.value) : 0,
+								})
+							}
+							disabled={loading}
+						/>
+					</AllocationAmountField>
+					<Button
+						type="button"
+						data-test-id={`budget-allocation-remove-${index}`}
+						onClick={() => removeRow(index)}
+						disabled={loading || rows.length <= 1}
+						aria-label={`Remove budget allocation ${index + 1}`}
+					>
+						Remove
+					</Button>
+				</AllocationRowLayout>
+			))}
+			<AllocationAddRow>
+				<Button
+					type="button"
+					data-test-id="budget-allocation-add"
+					onClick={addRow}
+					disabled={loading}
+				>
+					Add budget
+				</Button>
+			</AllocationAddRow>
+			<AllocationStatus data-test-id="budget-allocation-remaining">
+				Remaining: <strong>{remainingLabel}</strong>
+			</AllocationStatus>
+			{issue && (
+				<AllocationStatus
+					$invalid
+					role="alert"
+					data-test-id="budget-allocation-warning"
+				>
+					{issue}
+				</AllocationStatus>
+			)}
 		</div>
 	);
 }
