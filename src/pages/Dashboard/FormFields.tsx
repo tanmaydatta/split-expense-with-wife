@@ -91,9 +91,17 @@ export function AmountField({
 	);
 }
 
+const SplitTotalWarning = styled.p`
+	grid-column: 1 / -1;
+	margin: 0.25rem 0 0;
+	font-size: ${({ theme }) => theme.fontSizes.small};
+	line-height: 1.4;
+	color: ${({ theme }) => theme.colors.danger};
+`;
+
 export function SplitPercentageFields({
 	className,
- users,
+	users,
 	updateUserPercentage,
 	loading,
 	addExpense,
@@ -102,6 +110,14 @@ export function SplitPercentageFields({
 	"users" | "updateUserPercentage" | "loading" | "addExpense"
 > & { className?: string }) {
 	if (!addExpense) return null;
+
+	// The form-level validator blocks submit on a bad total, so say why rather
+	// than letting the click silently do nothing.
+	const totalPercentage = users.reduce(
+		(sum, user) => sum + (user.percentage || 0),
+		0,
+	);
+	const totalLabel = Math.round(totalPercentage * 100) / 100;
 
 	return (
 		<SplitPercentageContainer className={className}>
@@ -125,6 +141,14 @@ export function SplitPercentageFields({
 					/>
 				</SplitPercentageInputContainer>
 			))}
+			{Math.abs(totalPercentage - 100) > 0.01 && (
+				<SplitTotalWarning
+					role="alert"
+					data-test-id="split-percentage-warning"
+				>
+					Split percentages must total 100% (currently {totalLabel}%)
+				</SplitTotalWarning>
+			)}
 		</SplitPercentageContainer>
 	);
 }

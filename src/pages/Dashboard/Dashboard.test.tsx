@@ -33,6 +33,7 @@ type TestUser = { id: string; firstName: string };
 function createDashboardStore(
 	budgets: TestBudget[],
 	usersById: Record<string, TestUser>,
+	defaultShare: Record<string, number> = { u1: 100 },
 ) {
 	return configureStore({
 		reducer: () => ({
@@ -45,7 +46,7 @@ function createDashboardStore(
 						budgets,
 						metadata: {
 							defaultCurrency: "GBP",
-							defaultShare: { u1: 100 },
+							defaultShare,
 						},
 					},
 					usersById,
@@ -61,11 +62,12 @@ function renderDashboard(
 		u1: { id: "u1", firstName: "Alice" },
 		u2: { id: "u2", firstName: "Bob" },
 	},
+	defaultShare: Record<string, number> = { u1: 100 },
 ) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	const store = createDashboardStore(budgets, usersById);
+	const store = createDashboardStore(budgets, usersById, defaultShare);
 
 	return render(
 		<Provider store={store}>
@@ -295,5 +297,70 @@ describe("Dashboard - multi-budget allocation", () => {
 			{ budgetId: "b2", amount: -40 },
 		]);
 		expect(payload.budget).toBeUndefined();
+	});
+});
+
+describe("Dashboard - split percentages", () => {
+	it("submits a purchase without editing percentages when the default share covers only some members", async () => {
+		const post = typedApi.post as jest.Mock;
+		post.mockClear();
+		renderDashboard();
+
+		// The group pins only u1, so u2 defaults to the leftover 0%.
+		expect(
+			screen.queryByTestId("split-percentage-warning"),
+		).not.toBeInTheDocument();
+
+		fireEvent.change(await screen.findByTestId("description-input"), {
+			target: { value: "Weekly shop" },
+		});
+		fireEvent.change(screen.getByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+
+		fireEvent.click(screen.getByTestId("submit-button"));
+
+		await waitFor(() => expect(post).toHaveBeenCalled());
+		const [url, payload] = post.mock.calls[0];
+		expect(url).toBe("/dashboard_submit");
+		expect(payload.expense.splitPctShares).toEqual({ u1: 100, u2: 0 });
+	});
+
+	it("clears the split total error after the percentages are corrected", async () => {
+		const post = typedApi.post as jest.Mock;
+		post.mockClear();
+		renderDashboard();
+
+		fireEvent.change(await screen.findByTestId("description-input"), {
+			target: { value: "Weekly shop" },
+		});
+		fireEvent.change(screen.getByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+
+		// u1 40 + u2 0 leaves the split short of 100%.
+		fireEvent.change(screen.getByTestId("percentage-input-u1"), {
+			target: { value: "40" },
+		});
+		expect(screen.getByTestId("split-percentage-warning")).toHaveTextContent(
+			"Split percentages must total 100% (currently 40%)",
+		);
+
+		// The form-level validator blocks the submit, so nothing is posted.
+		fireEvent.click(screen.getByTestId("submit-button"));
+		expect(post).not.toHaveBeenCalled();
+
+		fireEvent.change(screen.getByTestId("percentage-input-u2"), {
+			target: { value: "60" },
+		});
+		expect(
+			screen.queryByTestId("split-percentage-warning"),
+		).not.toBeInTheDocument();
+
+		fireEvent.click(screen.getByTestId("submit-button"));
+
+		await waitFor(() => expect(post).toHaveBeenCalled());
+		const [, payload] = post.mock.calls[0];
+		expect(payload.expense.splitPctShares).toEqual({ u1: 40, u2: 60 });
 	});
 });

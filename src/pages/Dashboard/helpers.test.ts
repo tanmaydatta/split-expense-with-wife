@@ -1,5 +1,6 @@
 import { DashboardFormSchema } from "split-expense-shared-types";
 import {
+	applyDefaultPercentages,
 	buildDefaultFormValues,
 	getDefaultCurrency,
 	isBalanced,
@@ -166,5 +167,51 @@ describe("Dashboard allocation helpers", () => {
 				100,
 			),
 		).toBe(false);
+	});
+});
+
+describe("Dashboard split defaults", () => {
+	const users = [
+		{ Id: "u1", FirstName: "Alice", percentage: 0 },
+		{ Id: "u2", FirstName: "Bob", percentage: 0 },
+	];
+
+	it("splits the remainder across members missing from the default share", () => {
+		const result = applyDefaultPercentages(users, {
+			extra: { group: { metadata: { defaultShare: { u1: 100 } } } },
+		} as any);
+
+		expect(result.map((u) => [u.Id, u.percentage])).toEqual([
+			["u1", 100],
+			["u2", 0],
+		]);
+	});
+
+	it("splits 100 evenly when the group has no default share", () => {
+		const result = applyDefaultPercentages(users, { extra: {} } as any);
+
+		expect(result.map((u) => u.percentage)).toEqual([50, 50]);
+	});
+
+	it("keeps the defaults totalling 100 when the remainder does not divide evenly", () => {
+		const three = [...users, { Id: "u3", FirstName: "Cleo", percentage: 0 }];
+		const pinned = applyDefaultPercentages(three, {
+			extra: { group: { metadata: { defaultShare: { u1: 40 } } } },
+		} as any);
+		expect(pinned.map((u) => u.percentage)).toEqual([40, 30, 30]);
+
+		const unpinned = applyDefaultPercentages(three, { extra: {} } as any);
+		expect(unpinned.map((u) => u.percentage)).toEqual([33.33, 33.33, 33.34]);
+		expect(
+			unpinned.reduce((sum, u) => sum + (u.percentage ?? 0), 0),
+		).toBeCloseTo(100);
+	});
+
+	it("leaves a fully pinned share alone so the form can report it", () => {
+		const result = applyDefaultPercentages(users, {
+			extra: { group: { metadata: { defaultShare: { u1: 100, u2: 100 } } } },
+		} as any);
+
+		expect(result.map((u) => u.percentage)).toEqual([100, 100]);
 	});
 });
