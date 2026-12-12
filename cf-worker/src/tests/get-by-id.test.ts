@@ -8,7 +8,11 @@ import type {
 	TransactionGetResponse,
 } from "../../../shared-types";
 import { getDb } from "../db";
-import { budgetEntries, transactions } from "../db/schema/schema";
+import {
+	budgetEntries,
+	expenseBudgetLinks,
+	transactions,
+} from "../db/schema/schema";
 import worker from "../index";
 import { completeCleanupDatabase, setupDatabase } from "./test-utils";
 import { eq } from "drizzle-orm";
@@ -132,6 +136,101 @@ describe("POST /transaction_get", () => {
 		// Budget entry carries name + groupid populated
 		expect(body.linkedBudgetEntry?.name).toBe("Default");
 		expect(body.linkedBudgetEntry?.groupid).toBe(seed.ids.groups.g.id);
+	});
+
+	it("returns every linked budget entry, ordered by link creation", async () => {
+		const seed = await postSeed({
+			users: [{ alias: "u1" }, { alias: "u2" }],
+			groups: [
+				{
+					alias: "g",
+					members: ["u1", "u2"],
+					budgets: [
+						{ alias: "b1", name: "Household" },
+						{ alias: "b2", name: "Groceries" },
+					],
+				},
+			],
+			transactions: [
+				{
+					alias: "t",
+					group: "g",
+					amount: 100,
+					paidByShares: { u1: 100 },
+					splitPctShares: { u1: 50, u2: 50 },
+					description: "Weekly shop",
+				},
+			],
+			budgetEntries: [
+				{
+					alias: "be1",
+					group: "g",
+					budget: "b1",
+					amount: -60,
+					description: "household slice",
+				},
+				{
+					alias: "be2",
+					group: "g",
+					budget: "b2",
+					amount: -40,
+					description: "groceries slice",
+				},
+			],
+			expenseBudgetLinks: [
+				{ transaction: "t", budgetEntry: "be1" },
+				{ transaction: "t", budgetEntry: "be2" },
+			],
+			authenticate: ["u1"],
+		});
+
+		const txId = seed.ids.transactions.t.id;
+		const be1 = seed.ids.budgetEntries.be1.id;
+		const be2 = seed.ids.budgetEntries.be2.id;
+		const cookies = cookieHeaderFor(seed, "u1");
+
+		// The seed stamps every link with the same createdAt, so pin distinct
+		// values (be2 first) to prove the response follows link creation, not
+		// insertion order of the budget entries.
+		const db = getDb(env);
+		await db
+			.update(expenseBudgetLinks)
+			.set({ createdAt: "2026-01-01T00:00:02.000Z" })
+			.where(
+				eq(
+					expenseBudgetLinks.id,
+					seed.ids.expenseBudgetLinks["t_be1"].id,
+				),
+			);
+		await db
+			.update(expenseBudgetLinks)
+			.set({ createdAt: "2026-01-01T00:00:01.000Z" })
+			.where(
+				eq(
+					expenseBudgetLinks.id,
+					seed.ids.expenseBudgetLinks["t_be2"].id,
+				),
+			);
+
+		const res = await postEndpoint("transaction_get", { id: txId }, cookies);
+		expect(res.status).toBe(200);
+
+		const body = (await res.json()) as TransactionGetResponse;
+		expect(body.linkedBudgetEntries?.map((entry) => entry.id)).toEqual([
+			be2,
+			be1,
+		]);
+		expect(body.linkedBudgetEntries?.map((entry) => entry.name)).toEqual([
+			"Groceries",
+			"Household",
+		]);
+		expect(body.linkedBudgetEntries?.map((entry) => entry.amount)).toEqual([
+			-40,
+			-60,
+		]);
+		expect(body.linkedBudgetEntries?.[0].price).toBe("-40.00");
+		// The legacy singular field mirrors the first linked entry.
+		expect(body.linkedBudgetEntry?.id).toBe(be2);
 	});
 
 	it("omits linkedBudgetEntry when no link exists", async () => {

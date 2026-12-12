@@ -2,11 +2,12 @@ import { CategoryBadge, CategoryEditor } from "@/components/Categories";
 import { BankRecordLinks } from "@/pages/BankImport/BankRecordLinks";
 import { Card } from "@/components/Card";
 import { ArrowDownUp, Calendar, CardText, Coin, XLg } from "@/components/Icons";
+import { LinkedBudgetEntries } from "@/components/LinkedBudgetEntries";
 import { useTransaction } from "@/hooks/useTransaction";
 import { getCurrencySymbol } from "@/utils/currency";
 import { dateToFullStr } from "@/utils/date";
+import { resolveLinkedBudgetEntries } from "@/utils/linkedBudgetEntries";
 import React from "react";
-import { Link } from "react-router-dom";
 import type {
 	BudgetEntry,
 	FrontendTransaction,
@@ -22,7 +23,9 @@ interface TransactionCardProps {
 	children?: React.ReactNode; // For expanded details
 	/** When true the card renders in "always expanded" mode (used by TransactionDetail page) */
 	expanded?: boolean;
-	/** Pre-fetched linked budget entry (used by TransactionDetail page to avoid double fetch) */
+	/** Pre-fetched linked budget entries (used by TransactionDetail page to avoid double fetch) */
+	linkedBudgetEntries?: BudgetEntry[];
+	/** Pre-fetched first linked budget entry, kept for callers that only know the legacy field */
 	linkedBudgetEntry?: BudgetEntry;
 }
 
@@ -34,20 +37,31 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
 	onDelete,
 	children,
 	expanded = false,
+	linkedBudgetEntries: linkedBudgetEntriesProp,
 	linkedBudgetEntry: linkedBudgetEntryProp,
 }) => {
 	const isExpanded = !selectionMode && (expanded || isSelected);
 
-	// Fetch full transaction detail when expanded so we can show the linked budget entry.
-	// Skip if a linkedBudgetEntry was already supplied via prop (TransactionDetail page pre-fetches it).
+	// Fetch full transaction detail when expanded so we can show the linked budget entries.
+	// Skip when the TransactionDetail page already pre-fetched them.
+	const hasPrefetchedLinks =
+		(linkedBudgetEntriesProp?.length ?? 0) > 0 || !!linkedBudgetEntryProp;
 	const { data: txDetail } = useTransaction(
-		isExpanded && !linkedBudgetEntryProp
-			? transaction.transactionId
-			: undefined,
+		isExpanded && !hasPrefetchedLinks ? transaction.transactionId : undefined,
 	);
 
-	const linkedBudgetEntry =
-		linkedBudgetEntryProp ?? txDetail?.linkedBudgetEntry;
+	const fetchedEntries = resolveLinkedBudgetEntries(txDetail);
+	const linkedBudgetEntries =
+		linkedBudgetEntriesProp?.length
+			? linkedBudgetEntriesProp
+			: fetchedEntries.length
+				? fetchedEntries
+				: linkedBudgetEntryProp
+					? [linkedBudgetEntryProp]
+					: [];
+	// Category inheritance still follows the first link; splitting categories per
+	// budget entry is a separate concern.
+	const linkedBudgetEntry = linkedBudgetEntries[0];
 
 	const handleClick = () => {
 		if (onSelect) {
@@ -128,38 +142,9 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
 			{isExpanded && <CategoryEditor kind="expense" id={transaction.transactionId} record={txDetail?.transaction ?? transaction} linked={linkedBudgetEntry}/>}
  {isExpanded && <BankRecordLinks transactionId={transaction.transactionId} />}
 
-			{/* Linked budget entry section */}
-			{isExpanded && linkedBudgetEntry && (
-				<section
-					className="linked-sibling"
-					data-test-id="transaction-card-linked-budget"
-				>
-					<h4>Linked budget entry</h4>
-					<p className="linked-sibling-date">
-						<Calendar />
-						<span>{dateToFullStr(new Date(linkedBudgetEntry.addedTime))}</span>
-					</p>
-					<p>
-						<strong>{linkedBudgetEntry.name}</strong>:{" "}
-						{linkedBudgetEntry.description}
-					</p>
-					<p
-						className={`linked-budget-amount ${
-							linkedBudgetEntry.amount >= 0 ? "positive" : "negative"
-						}`}
-					>
-						Amount:{" "}
-						{linkedBudgetEntry.amount >= 0 ? "+" : "-"}
-						{getCurrencySymbol(linkedBudgetEntry.currency)}
-						{Math.abs(linkedBudgetEntry.amount).toFixed(2)}
-					</p>
-					<Link
-						to={`/budget-entry/${linkedBudgetEntry.id}`}
-						data-test-id="view-linked-budget-entry"
-					>
-						View budget entry →
-					</Link>
-				</section>
+			{/* Linked budget entries: one row per budget the expense was paid from */}
+			{isExpanded && (
+				<LinkedBudgetEntries entries={linkedBudgetEntries} withDateIcon />
 			)}
 		</Card>
 	);

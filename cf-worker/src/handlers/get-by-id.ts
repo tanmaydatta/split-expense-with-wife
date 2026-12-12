@@ -1,6 +1,6 @@
 import { readTransferInfo } from "../utils/budget-transfers";
 import { readRecordCategories } from "../utils/categories";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type {
 	BudgetEntry as BudgetEntryDto,
 	BudgetEntryGetRequest,
@@ -110,11 +110,12 @@ async function fetchTransactionUsers(
 	}));
 }
 
-// Fetch the linked, non-deleted budget entry sibling (if any).
-async function fetchLinkedBudgetEntry(
+// Fetch every linked, non-deleted budget entry for a transaction, ordered by
+// link creation (a split expense can be paid from more than one budget).
+async function fetchLinkedBudgetEntries(
 	db: DbInstance,
 	transactionId: string,
-): Promise<BudgetEntryDto | undefined> {
+): Promise<BudgetEntryDto[]> {
 	const rows = await db
 		.select({
 			row: budgetEntries,
@@ -133,15 +134,56 @@ async function fetchLinkedBudgetEntry(
 				isNull(budgetEntries.deleted),
 			),
 		)
-		.limit(1);
+		// Same-millisecond inserts share createdAt, so the ULID link id (monotonic)
+		// is the deterministic tiebreaker.
+		.orderBy(asc(expenseBudgetLinks.createdAt), asc(expenseBudgetLinks.id));
 
-	if (rows.length === 0) return undefined;
-	const { row, groupId, budgetName } = rows[0];
-	return toBudgetEntryDto(row, groupId, budgetName);
+	return rows.map(({ row, groupId, budgetName }) =>
+		toBudgetEntryDto(row, groupId, budgetName),
+	);
 }
 
 // Fetch the linked, non-deleted transaction sibling (if any) plus its
 // transaction_users.
+/** Attach optional record categories to the transaction and to each linked budget entry. */
+async function attachRecordCategories(
+	env: Env,
+	groupId: string,
+	transactionId: string,
+	transaction: TransactionDto,
+	linkedBudgetEntries: BudgetEntryDto[],
+): Promise<void> {
+	const expenseCategories = await readRecordCategories(env, groupId, "expense", [
+		transactionId,
+	]);
+	Object.assign(transaction, expenseCategories.get(transactionId));
+	if (linkedBudgetEntries.length === 0) return;
+	const budgetCategories = await readRecordCategories(
+		env,
+		groupId,
+		"budget",
+		linkedBudgetEntries.map((entry) => entry.id),
+	);
+	for (const entry of linkedBudgetEntries) {
+		Object.assign(entry, budgetCategories.get(entry.id));
+	}
+}
+
+/** transaction_get body. The singular field stays for older clients: it mirrors the first link. */
+function toTransactionGetResponse(
+	transaction: TransactionDto,
+	transactionUsers: TransactionUserDto[],
+	linkedBudgetEntries: BudgetEntryDto[],
+): TransactionGetResponse {
+	return {
+		transaction,
+		transactionUsers,
+		linkedBudgetEntry: linkedBudgetEntries[0],
+		linkedBudgetEntries:
+			linkedBudgetEntries.length > 0 ? linkedBudgetEntries : undefined,
+	};
+}
+
 async function fetchLinkedTransaction(
 	db: DbInstance,
 	budgetEntryId: string,
@@ -210,16 +252,21 @@ export async function handleTransactionGet(
 
 			const transaction = toTransactionDto(txRows[0]);
 			const tu = await fetchTransactionUsers(db, body.id, groupId);
-			const linkedBudgetEntry = await fetchLinkedBudgetEntry(db, body.id);
- Object.assign(transaction,(await readRecordCategories(env,groupId,"expense",[body.id])).get(body.id));
- if(linkedBudgetEntry)Object.assign(linkedBudgetEntry,(await readRecordCategories(env,groupId,"budget",[linkedBudgetEntry.id])).get(linkedBudgetEntry.id));
-
-			const responseBody: TransactionGetResponse = {
+			const linkedBudgetEntries = await fetchLinkedBudgetEntries(db, body.id);
+			await attachRecordCategories(
+				env,
+				groupId,
+				body.id,
 				transaction,
-				transactionUsers: tu,
-				linkedBudgetEntry,
-			};
-			return createJsonResponse(responseBody, 200, {}, request, env);
+				linkedBudgetEntries,
+			);
+			return createJsonResponse(
+				toTransactionGetResponse(transaction, tu, linkedBudgetEntries),
+				200,
+				{},
+				request,
+				env,
+			);
 		});
 	} catch (error) {
 		console.error("transaction_get error:", error);

@@ -55,6 +55,7 @@ export default function TransactionDetail() {
 			{del.error && <ErrorContainer message={del.error.message || "Could not delete expense"} onClose={del.reset} />}
 			<TransactionCard
 				transaction={frontendTx}
+				linkedBudgetEntries={data.linkedBudgetEntries}
 				linkedBudgetEntry={data.linkedBudgetEntry}
 				expanded
 			>
