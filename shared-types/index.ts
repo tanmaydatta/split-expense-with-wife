@@ -71,6 +71,13 @@ export interface BudgetEntry extends RecordCategory {
 	linkedTransactionIds?: string[]; // populated by /budget_list and /budget_entry_get
 }
 
+// One slice of a single transaction charged to one budget.
+// `amount` is signed like `BudgetEntry.amount` (negative for a debit, positive for a credit).
+export interface BudgetAllocation {
+	budgetId: string;
+	amount: number;
+}
+
 // Transaction types
 export interface Transaction extends RecordCategory {
 	description: string;
@@ -250,6 +257,9 @@ export interface DashboardSubmitRequest {
 		budgetId: string;
 		currency: string;
 	};
+	// Multi-budget split: charge the same expense across two or more budgets.
+	// Mutually exclusive with `budget`, and only valid when `expense` is present.
+	budgets?: BudgetAllocation[];
 }
 
 export interface DashboardSubmitResponse {
@@ -257,6 +267,9 @@ export interface DashboardSubmitResponse {
 	transactionId?: string;
 	budgetEntryId?: string;
 	linkId?: string;
+	// Populated by multi-budget submits: one entry per `budgets[]` allocation, in request order.
+	budgetEntryIds?: string[];
+	linkIds?: string[];
 }
 
 export interface TransactionGetRequest {
@@ -267,6 +280,8 @@ export interface TransactionGetResponse {
 	transaction: Transaction;
 	transactionUsers: TransactionUser[];
 	linkedBudgetEntry?: BudgetEntry;
+	// Populated when the transaction is split across multiple budgets.
+	linkedBudgetEntries?: BudgetEntry[];
 }
 
 export interface BudgetEntryGetRequest {
@@ -970,6 +985,9 @@ export const DashboardActionSelectionSchema = z
 		path: ["addExpense"],
 	});
 
+// Money comparisons use integer cents to avoid float drift.
+const toCents = (value: number) => Math.round(value * 100);
+
 // Complete dashboard form schema with conditional validation
 export const DashboardFormSchema = z
 	.object({
@@ -989,6 +1007,16 @@ export const DashboardFormSchema = z
 		// Budget-specific fields (conditional)
 		budgetId: z.string().optional(),
 		creditDebit: z.union([z.literal("Credit"), z.literal("Debit")]).optional(),
+
+		// Multi-budget split (optional; 2 or more allocations)
+		budgetAllocations: z
+			.array(
+				z.object({
+					budgetId: z.string().min(1),
+					amount: z.number(),
+				}),
+			)
+			.optional(),
 	})
 	.superRefine((data, ctx) => {
 		// Validate expense fields when addExpense is true
@@ -1038,6 +1066,31 @@ export const DashboardFormSchema = z
 					code: "custom",
 					message: "Please select Credit or Debit",
 					path: ["creditDebit"],
+				});
+			}
+		}
+
+		// Multi-budget split: each budget may appear once and the slices must cover the expense.
+		// Allocation amounts are signed like budget entries, so compare magnitudes in cents.
+		if (data.addExpense && data.budgetAllocations && data.budgetAllocations.length >= 2) {
+			const allocations = data.budgetAllocations;
+			const budgetIds = new Set(allocations.map((allocation) => allocation.budgetId));
+			const allocatedCents = allocations.reduce(
+				(sum, allocation) => sum + toCents(allocation.amount),
+				0,
+			);
+			if (budgetIds.size !== allocations.length) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Each budget can only be allocated once",
+					path: ["budgetAllocations"],
+				});
+			}
+			if (Math.abs(allocatedCents) !== Math.abs(toCents(data.amount ?? 0))) {
+				ctx.addIssue({
+					code: "custom",
+					message: "Budget allocations must sum to the transaction amount",
+					path: ["budgetAllocations"],
 				});
 			}
 		}

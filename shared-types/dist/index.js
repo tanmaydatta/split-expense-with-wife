@@ -200,6 +200,8 @@ export const DashboardActionSelectionSchema = z
     message: "Please select at least one action to perform",
     path: ["addExpense"],
 });
+// Money comparisons use integer cents to avoid float drift.
+const toCents = (value) => Math.round(value * 100);
 // Complete dashboard form schema with conditional validation
 export const DashboardFormSchema = z
     .object({
@@ -216,8 +218,16 @@ export const DashboardFormSchema = z
     // Budget-specific fields (conditional)
     budgetId: z.string().optional(),
     creditDebit: z.union([z.literal("Credit"), z.literal("Debit")]).optional(),
+    // Multi-budget split (optional; 2 or more allocations)
+    budgetAllocations: z
+        .array(z.object({
+        budgetId: z.string().min(1),
+        amount: z.number(),
+    }))
+        .optional(),
 })
     .superRefine((data, ctx) => {
+    var _a;
     // Validate expense fields when addExpense is true
     if (data.addExpense) {
         if (!data.paidBy) {
@@ -260,6 +270,27 @@ export const DashboardFormSchema = z
                 code: "custom",
                 message: "Please select Credit or Debit",
                 path: ["creditDebit"],
+            });
+        }
+    }
+    // Multi-budget split: each budget may appear once and the slices must cover the expense.
+    // Allocation amounts are signed like budget entries, so compare magnitudes in cents.
+    if (data.addExpense && data.budgetAllocations && data.budgetAllocations.length >= 2) {
+        const allocations = data.budgetAllocations;
+        const budgetIds = new Set(allocations.map((allocation) => allocation.budgetId));
+        const allocatedCents = allocations.reduce((sum, allocation) => sum + toCents(allocation.amount), 0);
+        if (budgetIds.size !== allocations.length) {
+            ctx.addIssue({
+                code: "custom",
+                message: "Each budget can only be allocated once",
+                path: ["budgetAllocations"],
+            });
+        }
+        if (Math.abs(allocatedCents) !== Math.abs(toCents((_a = data.amount) !== null && _a !== void 0 ? _a : 0))) {
+            ctx.addIssue({
+                code: "custom",
+                message: "Budget allocations must sum to the transaction amount",
+                path: ["budgetAllocations"],
             });
         }
     }
