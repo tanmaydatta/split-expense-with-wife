@@ -79,6 +79,10 @@ export interface BudgetEntry extends RecordCategory {
     currency: string;
     linkedTransactionIds?: string[];
 }
+export interface BudgetAllocation {
+    budgetId: string;
+    amount: number;
+}
 export interface Transaction extends RecordCategory {
     description: string;
     amount: number;
@@ -235,12 +239,15 @@ export interface DashboardSubmitRequest {
         budgetId: string;
         currency: string;
     };
+    budgets?: BudgetAllocation[];
 }
 export interface DashboardSubmitResponse {
     message: string;
     transactionId?: string;
     budgetEntryId?: string;
     linkId?: string;
+    budgetEntryIds?: string[];
+    linkIds?: string[];
 }
 export interface TransactionGetRequest {
     id: string;
@@ -249,6 +256,7 @@ export interface TransactionGetResponse {
     transaction: Transaction;
     transactionUsers: TransactionUser[];
     linkedBudgetEntry?: BudgetEntry;
+    linkedBudgetEntries?: BudgetEntry[];
 }
 export interface BudgetEntryGetRequest {
     id: string;
@@ -903,6 +911,10 @@ export declare const DashboardFormSchema: z.ZodObject<{
     }, z.core.$strip>>>;
     budgetId: z.ZodOptional<z.ZodString>;
     creditDebit: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"Credit">, z.ZodLiteral<"Debit">]>>;
+    budgetAllocations: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        budgetId: z.ZodString;
+        amount: z.ZodNumber;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 export declare const AddExpenseActionSchema: z.ZodObject<{
     categoryId: z.ZodOptional<z.ZodNullable<z.ZodString>>;

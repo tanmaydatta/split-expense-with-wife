@@ -352,4 +352,287 @@ describe("POST /dashboard_submit", () => {
 		expect(afterEntries.length).toBe(beforeEntries.length);
 		expect(afterLinks.length).toBe(beforeLinks.length);
 	});
+
+	it("mode 4 (budgets[]) splits one expense across two budgets with a link each", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Weekly shop",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -60 },
+					{ budgetId: TEST_USERS.budgetIds.house, amount: -40 },
+				],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as DashboardSubmitResponse;
+		expect(body.transactionId).toBeDefined();
+		expect(body.budgetEntryIds).toHaveLength(2);
+		expect(body.linkIds).toHaveLength(2);
+		// Singular fields stay populated for compatibility.
+		expect(body.budgetEntryId).toBe(body.budgetEntryIds?.[0]);
+		expect(body.linkId).toBe(body.linkIds?.[0]);
+
+		const db = getDb(env);
+		const txs = await db.select().from(transactions);
+		expect(txs).toHaveLength(1);
+		expect(txs[0].transactionId).toBe(body.transactionId);
+		expect(txs[0].amount).toBe(100);
+
+		const entries = await db.select().from(budgetEntries);
+		expect(entries).toHaveLength(2);
+		const byBudget = new Map(entries.map((entry) => [entry.budgetId, entry]));
+		expect(byBudget.get(TEST_USERS.budgetIds.food)?.amount).toBe(-60);
+		expect(byBudget.get(TEST_USERS.budgetIds.house)?.amount).toBe(-40);
+		for (const entry of entries) {
+			expect(entry.description).toBe("Weekly shop");
+			expect(entry.currency).toBe("GBP");
+		}
+
+		const links = await db.select().from(expenseBudgetLinks);
+		expect(links).toHaveLength(2);
+		expect(new Set(links.map((link) => link.id))).toEqual(
+			new Set(body.linkIds as string[]),
+		);
+		expect(new Set(links.map((link) => link.budgetEntryId))).toEqual(
+			new Set(body.budgetEntryIds as string[]),
+		);
+		for (const link of links) {
+			expect(link.transactionId).toBe(body.transactionId as string);
+			expect(link.groupId).toBe(TEST_USERS.testGroupId);
+		}
+	});
+
+	it("mode 4 compares allocation sums in integer cents", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Float noise",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -60.1 },
+					{ budgetId: TEST_USERS.budgetIds.house, amount: -39.9 },
+				],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as DashboardSubmitResponse;
+		expect(body.budgetEntryIds).toHaveLength(2);
+	});
+
+	it("returns 400 when allocation sums do not cover the expense", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const beforeTx = await getDb(env).select().from(transactions);
+		const beforeEntries = await getDb(env).select().from(budgetEntries);
+		const beforeLinks = await getDb(env).select().from(expenseBudgetLinks);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Short",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -60 },
+					{ budgetId: TEST_USERS.budgetIds.house, amount: -30 },
+				],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(400);
+		const db = getDb(env);
+		expect(await db.select().from(transactions)).toHaveLength(beforeTx.length);
+		expect(await db.select().from(budgetEntries)).toHaveLength(
+			beforeEntries.length,
+		);
+		expect(await db.select().from(expenseBudgetLinks)).toHaveLength(
+			beforeLinks.length,
+		);
+	});
+
+	it("returns 403 when any allocation targets a foreign budget", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const beforeTx = await getDb(env).select().from(transactions);
+		const beforeEntries = await getDb(env).select().from(budgetEntries);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Foreign",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -60 },
+					{ budgetId: "budget_does_not_exist", amount: -40 },
+				],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(403);
+		const db = getDb(env);
+		expect(await db.select().from(transactions)).toHaveLength(beforeTx.length);
+		expect(await db.select().from(budgetEntries)).toHaveLength(
+			beforeEntries.length,
+		);
+	});
+
+	it("returns 400 when both budget and budgets are supplied", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Both",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budget: {
+					amount: -100,
+					description: "Both",
+					budgetId: TEST_USERS.budgetIds.food,
+					currency: "GBP",
+				},
+				budgets: [{ budgetId: TEST_USERS.budgetIds.house, amount: -100 }],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(400);
+	});
+
+	it("returns 400 when budgets is empty", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Empty",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(400);
+	});
+
+	it("returns 400 when budgets is supplied without an expense", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{ budgets: [{ budgetId: TEST_USERS.budgetIds.food, amount: -100 }] },
+			cookies,
+		);
+
+		expect(response.status).toBe(400);
+	});
+
+	it("returns 400 when the same budgetId appears twice", async () => {
+		const cookies = await signInAndGetCookies(
+			env,
+			TEST_USERS.user1.email,
+			TEST_USERS.user1.password,
+		);
+
+		const response = await dispatch(
+			{
+				expense: {
+					amount: 100,
+					description: "Duplicate",
+					currency: "GBP",
+					paidByShares: { [TEST_USERS.user1.id]: 100 },
+					splitPctShares: {
+						[TEST_USERS.user1.id]: 50,
+						[TEST_USERS.user2.id]: 50,
+					},
+				},
+				budgets: [
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -50 },
+					{ budgetId: TEST_USERS.budgetIds.food, amount: -50 },
+				],
+			},
+			cookies,
+		);
+
+		expect(response.status).toBe(400);
+	});
 });

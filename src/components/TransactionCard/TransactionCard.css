@@ -192,6 +192,12 @@
 	font-size: var(--font-size-small);
 }
 
+.linked-sibling .linked-budget-entry + .linked-budget-entry {
+	margin-top: var(--spacing-small);
+	padding-top: var(--spacing-small);
+	border-top: 1px solid var(--color-light);
+}
+
 .linked-sibling a {
 	font-size: var(--font-size-small);
 	font-weight: 600;

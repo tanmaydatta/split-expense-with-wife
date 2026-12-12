@@ -75,6 +75,10 @@ export function createUserPercentageUpdater(form: any) {
 			user.Id === userId ? { ...user, percentage } : user,
 		);
 		form.setFieldValue("users", updatedUsers);
+		// Splits are edited through the form API instead of a Field, so the
+		// form-level onChange validator does not re-run on its own: the split
+		// total error (and canSubmit) would stay stale after a correction.
+		form.validate("change");
 	};
 }
 

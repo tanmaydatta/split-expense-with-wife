@@ -1,6 +1,7 @@
 import { typedApi } from "@/utils/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+	BudgetAllocation,
 	BudgetRequest,
 	DashboardSubmitRequest,
 	DashboardSubmitResponse,
@@ -14,6 +15,9 @@ export interface ExpenseFormData {
 	currency: string;
 	paidBy: string;
 	users: DashboardUser[];
+	// Multi-budget split slices for the dashboard submit path; the /split_new
+	// hook ignores them.
+	budgetAllocations?: BudgetAllocation[];
 }
 
 export interface BudgetFormData {
@@ -31,6 +35,10 @@ export interface DashboardFormData {
 	bankSource?: DashboardSubmitRequest["bankSource"];
 	expense?: ExpenseFormData;
 	budget?: BudgetFormData;
+	// Multi-budget split: two or more slices, each already signed like a budget
+	// entry (Debit -> negative). A single slice is collapsed into `budget`
+	// instead, so this is never populated with exactly one entry.
+	budgetAllocations?: BudgetAllocation[];
 	addExpense: boolean;
 	updateBudget: boolean;
 }
@@ -122,7 +130,17 @@ export function useDashboardSubmit() {
 				};
 			}
 
-			if (formData.updateBudget && formData.budget) {
+			const allocations = formData.budgetAllocations ?? [];
+
+			if (formData.updateBudget && allocations.length > 0) {
+				// Allocation amounts arrive already signed from toExistingSubmitPayload
+				// (same Debit rule as the legacy budget object below), so pass them
+				// through untouched instead of negating twice.
+				payload.budgets = allocations.map((allocation) => ({
+					budgetId: allocation.budgetId,
+					amount: allocation.amount,
+				}));
+			} else if (formData.updateBudget && formData.budget) {
 				const { creditDebit, groupId: _groupId, ...rest } = formData.budget;
 				payload.budget = {
 					...rest,

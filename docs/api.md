@@ -88,7 +88,7 @@ End user session.
 ### Expense Management
 
 #### POST `/.netlify/functions/dashboard_submit`
-Atomically create an expense and/or a budget entry, with an automatic link between them when both are present. This is the preferred way to create entries from the Dashboard — it replaces calling `/split_new` and `/budget` separately.
+Atomically create an expense and/or budget entries, with an automatic link between the expense and every budget entry. This is the preferred way to create entries from the Dashboard — it replaces calling `/split_new` and `/budget` separately.
 
 **Request Body (`DashboardSubmitRequest`):**
 ```typescript
@@ -100,28 +100,86 @@ Atomically create an expense and/or a budget entry, with an automatic link betwe
         splitPctShares: Record<string, number>; // userId -> split percentage
         currency: string;
     };
-    budget?: {
+    budget?: {              // single-budget form; mutually exclusive with budgets
         amount: number;      // negative for Debit entries
         description: string;
         budgetId: string;
         currency: string;
     };
+    budgets?: BudgetAllocation[];  // multi-budget form
+}
+
+interface BudgetAllocation {
+    budgetId: string;
+    amount: number;   // negative for Debit entries, positive for Credit
 }
 ```
 
-At least one of `expense` or `budget` must be present. When both are present, `expense.amount` and `budget.amount` must have equal absolute values and the same currency.
+At least one of `expense`, `budget` or `budgets` must be present.
+
+**Single-budget form (`budget`).** When both `expense` and `budget` are present, `expense.amount` and `budget.amount` must have equal absolute values and the same currency.
+
+**Multi-budget form (`budgets`).** One transaction paid from several budgets. These rules are all enforced before anything is written:
+
+| Rule | Failure |
+|------|---------|
+| `budgets` and `budget` are mutually exclusive | 400 `Cannot specify both budget and budgets` |
+| `expense` is required alongside `budgets` | 400 `Expense is required when using budgets` |
+| The array must not be empty | 400 `At least one budget allocation is required` |
+| Each `budgetId` may appear only once | 400 `Each budget can only be allocated once` |
+| Allocations must sum to the transaction amount | 400 `Budget allocations must sum to the transaction amount` |
+| Every `budgetId` must belong to the caller's group | 403 `Unauthorized budget` |
+
+Allocation amounts are compared to `expense.amount` in integer cents using magnitudes, so `-60.1` plus `-39.9` covers a `100` expense exactly and float noise cannot fail an exact split. Allocations carry no currency of their own: each budget entry created inherits `expense.currency` and `expense.description`.
 
 **Response (`DashboardSubmitResponse`):**
 ```typescript
 {
     message: string;
-    transactionId?: string;    // set when expense was created
-    budgetEntryId?: string;    // set when budget entry was created
-    linkId?: string;           // set when both were created (junction row ID)
+    transactionId?: string;     // set when expense was created
+    budgetEntryId?: string;     // first budget entry (single form, or budgets[0])
+    linkId?: string;            // first junction row (single form, or budgets[0])
+    budgetEntryIds?: string[];  // multi-budget only: one per allocation, in request order
+    linkIds?: string[];         // multi-budget only: one per allocation, in request order
 }
 ```
 
-**Atomicity:** All inserts (transaction rows, budget entry row, junction row, balance/total materialized-view updates) run in a single `db.batch()`. If any statement fails, none are committed.
+`budgetEntryIds` and `linkIds` are present only when the request used `budgets`. They have the same length and order as the request array. The singular `budgetEntryId` and `linkId` stay populated with the first element, so clients that only read those fields keep working.
+
+**Example: 100.00 split across two budgets.**
+```bash
+curl -X POST http://localhost:8787/.netlify/functions/dashboard_submit \
+    -H 'Content-Type: application/json' \
+    -b cookies.txt \
+    -d '{
+        "expense": {
+            "amount": 100,
+            "description": "Weekly shop",
+            "currency": "GBP",
+            "paidByShares": { "user_aayushi": 100 },
+            "splitPctShares": { "user_tanmay": 50, "user_aayushi": 50 }
+        },
+        "budgets": [
+            { "budgetId": "bud_household", "amount": -60 },
+            { "budgetId": "bud_groceries", "amount": -40 }
+        ]
+    }'
+```
+
+```json
+{
+    "message": "Dashboard submission created successfully",
+    "transactionId": "tx_01JCZ8Q2V6",
+    "budgetEntryId": "bge_01JCZ8Q2W1",
+    "linkId": "01JCZ8Q2X4",
+    "budgetEntryIds": ["bge_01JCZ8Q2W1", "bge_01JCZ8Q2W9"],
+    "linkIds": ["01JCZ8Q2X4", "01JCZ8Q2XA"]
+}
+```
+
+**Person shares vs budget allocation.** A transaction still has exactly one payer (`paidByShares`) and one split-percentage set (`splitPctShares`) covering the whole amount. `budgets[]` only decides which budget categories absorb the money and in what amounts; it never changes who paid or who owes what. The two are independent, so a 50/50 split of a 100.00 expense can be allocated 60/40 between two budgets.
+
+**Atomicity:** All inserts (transaction rows, one budget entry row per allocation, one junction row per entry, balance/total materialized-view updates) run in a single `db.batch()`. If any statement fails, none are committed.
 
 #### POST `/.netlify/functions/split_new`
 Create a new expense transaction (no budget link). Prefer `/dashboard_submit` when both expense and budget should be created together.
@@ -179,7 +237,7 @@ Soft-delete an expense transaction. If the transaction has a linked budget entry
 ```
 
 #### POST `/.netlify/functions/transaction_get`
-Fetch a single transaction by ID, including its per-user split details and any linked budget entry.
+Fetch a single transaction by ID, including its per-user split details and every budget entry linked to it.
 
 **Request Body:**
 ```typescript
@@ -193,9 +251,12 @@ Fetch a single transaction by ID, including its per-user split details and any l
 {
     transaction: Transaction;
     transactionUsers: TransactionUser[];
-    linkedBudgetEntry?: BudgetEntry;  // present only when a live linked BE exists
+    linkedBudgetEntries?: BudgetEntry[]; // every live link, in link-creation order
+    linkedBudgetEntry?: BudgetEntry;     // first element, kept for older clients
 }
 ```
+
+`linkedBudgetEntries` has one element per `expense_budget_links` row whose budget entry is not soft-deleted, so a transaction paid from three budgets returns three entries. `linkedBudgetEntry` mirrors the first element and is present only when a live linked BE exists.
 
 Returns 404 when the transaction does not exist in the caller's group (avoids leaking existence to other groups).
 

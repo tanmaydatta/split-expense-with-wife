@@ -48,15 +48,39 @@ export function toExistingSubmitPayload(
 		};
 	}
 
-	if (updateBudget && values.budgetId) {
-		payload.budget = {
-			amount: values.amount ?? 0,
-			description: values.description,
-			budgetId: values.budgetId,
-			currency: values.currency,
-			creditDebit: values.creditDebit ?? (mode === "purchase" ? "Debit" : "Debit"),
-			groupId: options.groupId ?? "",
-		};
+	if (updateBudget) {
+		const creditDebit = values.creditDebit ?? "Debit";
+		const allocations = values.budgetAllocations ?? [];
+
+		if (allocations.length >= 2) {
+			// Multi-budget split: one signed slice per budget, mirroring the sign
+			// rule applied to the legacy budget amount below.
+			payload.budgetAllocations = allocations.map((allocation) => ({
+				budgetId: allocation.budgetId,
+				amount:
+					creditDebit === "Debit" ? -allocation.amount : allocation.amount,
+			}));
+		} else if (allocations.length === 1) {
+			// A single allocation collapses back to the legacy single-budget shape;
+			// the sign stays in `creditDebit` and is applied by the submit hook.
+			payload.budget = {
+				amount: allocations[0].amount,
+				description: values.description,
+				budgetId: allocations[0].budgetId,
+				currency: values.currency,
+				creditDebit,
+				groupId: options.groupId ?? "",
+			};
+		} else if (values.budgetId) {
+			payload.budget = {
+				amount: values.amount ?? 0,
+				description: values.description,
+				budgetId: values.budgetId,
+				currency: values.currency,
+				creditDebit,
+				groupId: options.groupId ?? "",
+			};
+		}
 	}
 
 	return payload;
