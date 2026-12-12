@@ -188,6 +188,56 @@ function buildLinkStatement(
 	};
 }
 
+// Build one budget entry + one link per allocation, in allocation order, so the
+// resulting batch is identical to building it inline. Returns the ids for the
+// response alongside the statements.
+async function buildAllocationStatements(
+	expense: NonNullable<DashboardSubmitRequest["expense"]>,
+	allocations: NonNullable<DashboardSubmitRequest["budgets"]>,
+	transactionId: string | undefined,
+	groupId: string,
+	db: DbInstance,
+	env: Env,
+	category?: CategoryDecision,
+): Promise<{
+	budgetEntryIds: string[];
+	linkIds: string[];
+	queries: SqliteBatchItem[];
+}> {
+	const queries: SqliteBatchItem[] = [];
+	const budgetEntryIds: string[] = [];
+	const linkIds: string[] = [];
+
+	for (const allocation of allocations) {
+		const out = await buildBudgetStatements(
+			{
+				amount: allocation.amount,
+				description: expense.description,
+				budgetId: allocation.budgetId,
+				currency: expense.currency,
+			},
+			groupId,
+			db,
+			env,
+			category,
+		);
+		budgetEntryIds.push(out.budgetEntryId);
+		queries.push(...out.queries);
+		if (transactionId) {
+			const link = buildLinkStatement(
+				db,
+				transactionId,
+				out.budgetEntryId,
+				groupId,
+			);
+			linkIds.push(link.linkId);
+			queries.push(link.query);
+		}
+	}
+
+	return { budgetEntryIds, linkIds, queries };
+}
+
 // Process a validated dashboard submission: collect statements + run atomic batch.
 async function processDashboardSubmit(
 	body: DashboardSubmitRequest,
@@ -200,8 +250,8 @@ async function processDashboardSubmit(
 	let transactionId: string | undefined;
 	let budgetEntryId: string | undefined;
 	let linkId: string | undefined;
-	const budgetEntryIds: string[] = [];
-	const linkIds: string[] = [];
+	let budgetEntryIds: string[] = [];
+	let linkIds: string[] = [];
 
 	if (body.expense) {
 		const out = await buildExpenseStatements(body.expense, groupId, db, env, category);
@@ -213,27 +263,18 @@ async function processDashboardSubmit(
 	// same batch as the transaction. Validation guarantees `expense` is present
 	// and `budget` is absent whenever `budgets` is set.
 	if (body.budgets && body.expense) {
-		for (const allocation of body.budgets) {
-			const out = await buildBudgetStatements(
-				{
-					amount: allocation.amount,
-					description: body.expense.description,
-					budgetId: allocation.budgetId,
-					currency: body.expense.currency,
-				},
-				groupId,
-				db,
-				env,
-				category,
-			);
-			budgetEntryIds.push(out.budgetEntryId);
-			queries.push(...out.queries);
-			if (transactionId) {
-				const link = buildLinkStatement(db, transactionId, out.budgetEntryId, groupId);
-				linkIds.push(link.linkId);
-				queries.push(link.query);
-			}
-		}
+		const allocations = await buildAllocationStatements(
+			body.expense,
+			body.budgets,
+			transactionId,
+			groupId,
+			db,
+			env,
+			category,
+		);
+		budgetEntryIds = allocations.budgetEntryIds;
+		linkIds = allocations.linkIds;
+		queries.push(...allocations.queries);
 		// Singular fields stay populated for clients that only read them.
 		budgetEntryId = budgetEntryIds[0];
 		linkId = linkIds[0];

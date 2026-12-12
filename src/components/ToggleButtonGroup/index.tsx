@@ -6,6 +6,8 @@ interface ToggleButtonGroupProps {
 	onChange: (value: string) => void;
 	name: string;
 	children: React.ReactNode;
+	/** Accessible name for the group; defaults to `name`. */
+	ariaLabel?: string;
 	className?: string;
 	style?: React.CSSProperties;
 	disabled?: boolean;
@@ -17,6 +19,7 @@ export const ToggleButtonGroup: React.FC<ToggleButtonGroupProps> = ({
 	onChange,
 	name,
 	children,
+	ariaLabel,
 	className = "",
 	style,
 	disabled = false,
@@ -27,7 +30,7 @@ export const ToggleButtonGroup: React.FC<ToggleButtonGroupProps> = ({
 			className={`toggle-button-group ${className}`}
 			style={style}
 			role="radiogroup"
-			aria-label={name}
+			aria-label={ariaLabel ?? name}
 			data-test-id={dataTestId}
 		>
 			{React.Children.map(children, (child) => {

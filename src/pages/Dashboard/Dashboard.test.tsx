@@ -192,6 +192,38 @@ describe("Dashboard - multi-budget allocation", () => {
 		).not.toBeDisabled();
 	});
 
+	it("gives each allocation row unique radio ids and a row-specific group label", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "House", name: "House" },
+			{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+		]);
+
+		await screen.findByTestId("budget-allocation-row-0");
+		fireEvent.click(screen.getByTestId("budget-allocation-add"));
+		await screen.findByTestId("budget-allocation-row-1");
+
+		// Duplicate ids would make the second row's labels point at the first row.
+		const radioIds = screen
+			.getAllByTestId(/^budget-radio-/)
+			.map((el) => el.id);
+		expect(new Set(radioIds).size).toBe(radioIds.length);
+		expect(radioIds).toEqual([
+			"radio-allocation-1-House",
+			"radio-allocation-1-Vacation",
+			"radio-allocation-2-House",
+			"radio-allocation-2-Vacation",
+		]);
+
+		// Screen readers need to tell the two groups apart.
+		const groupLabels = screen
+			.getAllByRole("radiogroup")
+			.map((el) => el.getAttribute("aria-label"));
+		expect(groupLabels).toEqual([
+			"Budget for allocation 1",
+			"Budget for allocation 2",
+		]);
+	});
+
 	it("shows the remaining amount as allocations are entered", async () => {
 		renderDashboard([
 			{ id: "b1", budgetName: "House", name: "House" },

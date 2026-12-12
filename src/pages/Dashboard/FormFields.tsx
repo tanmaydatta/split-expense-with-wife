@@ -557,6 +557,7 @@ export function BudgetAllocationFields({
 							updateRow(index, { budgetId: value })
 						}
 						disabled={loading}
+						rowIndex={index}
 					/>
 					<AllocationAmountField>
 						<label htmlFor={`budget-allocation-amount-${index}`}>Amount</label>
