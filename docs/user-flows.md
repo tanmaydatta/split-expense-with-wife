@@ -72,7 +72,7 @@ Active page is highlighted and announced as the current page in the sidebar. Sha
 
 The dashboard opens with a page heading and an explanation of the two possible actions. The entry form sits in a shared surface and uses the app's common field and primary-button styling.
 
-The main form for day-to-day use. Supports two actions simultaneously: adding an expense and/or updating a budget. When both are selected, the submit is **atomic** — a single API call (`/dashboard_submit`) creates the expense, the budget entry, and a link between them. Either both are saved or neither is.
+The main form for day-to-day use. Supports two actions simultaneously: adding an expense and/or updating one or more budgets. When both are selected, the submit is **atomic**: a single API call (`/dashboard_submit`) creates the expense, one budget entry per budget, and a link for each. Either everything is saved or nothing is.
 
 ### Form Fields (always visible)
 | Field | Type | Validation |
@@ -81,24 +81,46 @@ The main form for day-to-day use. Supports two actions simultaneously: adding an
 | Amount | Number | 0.01–999999, 2 decimal places, required |
 | Currency | Dropdown | From group currencies, default: group default currency |
 
-### Action Toggles
-Two checkboxes control which sections appear:
-- **"Add Expense"** — shows expense-specific fields
-- **"Update Budget"** — shows budget-specific fields
+### Action
+The "Action" dropdown at the top of the form decides what a submit does:
 
-Both can be checked simultaneously to create an expense AND a budget entry in one atomic submit. The amounts and currencies must match.
+| Option | Effect |
+|--------|--------|
+| Purchase (Expense + Budget) | Creates an expense and one or more budget entries in one atomic submit. Default when the group has budgets. |
+| Split only (No budget impact) | Splits a cost between members without touching any budget. |
+| Budget adjustment / Funding | Adjusts a single budget (Credit to fund, Debit to deduct) without member debt splits. |
+| Transfer between budgets | Moves funds from one budget to another without creating an expense. |
 
-### When "Add Expense" is checked
+With no budgets in the group, "Split only" is the only option.
+
+### Purchase mode: expense fields
 | Field | Type | Notes |
 |-------|------|-------|
 | Paid By | Dropdown | Select which group member paid. Shows first names. |
 | Split Percentages | Number per user | One field per group member. Must total 100%. Pre-filled from group defaults. |
 
-### When "Update Budget" is checked
+A transaction always has exactly one payer and one split-percentage set, covering the whole amount. How the cost is divided between people is independent of how it is divided between budgets.
+
+### Purchase mode: budget fields
+| Field | Type | Notes |
+|-------|------|-------|
+| Budgets | One row per budget | Each row has a budget selector (radio buttons, one per budget), an "Amount" field, and a "Remove" button. |
+| Add budget | Button | Appends an empty row with no budget selected and an amount of 0.00. |
+| Remaining | Read-only text | Transaction amount minus the sum of the rows, in the selected currency. |
+
+A purchase opens with a single row whose amount mirrors the transaction amount, so the everyday case is one budget selection and no typing. Adding a second row does not split the amount for you: you type each row's amount yourself. "Remove" is disabled while only one row remains.
+
+Submit stays disabled until every row has a budget, no budget appears twice, and the rows add up to the transaction amount. A warning under the list says which rule is broken:
+
+- "Choose a budget for every allocation"
+- "Each budget can only be allocated once"
+- "Budget allocations must add up to the transaction amount"
+
+### Budget adjustment mode
 | Field | Type | Notes |
 |-------|------|-------|
 | Credit / Debit | Toggle | Credit adds to budget, Debit subtracts |
-| Budget | Dropdown | Select which budget category |
+| Budget | Radio buttons | Select which budget category |
 
 ### Submitting
 - Click green "Submit" button
@@ -106,10 +128,26 @@ Both can be checked simultaneously to create an expense AND a budget entry in on
 - On success: green success message appears, form stays open for additional entries
 - On error: red error message with details; if the backend rejects the request, nothing is saved
 
+### Paying one expense from several budgets
+A 100.00 weekly shop that belongs partly to the household budget and partly to groceries:
+
+1. Open the Dashboard (`/`) and enter the description, amount (100.00) and currency (GBP).
+2. Leave "Action" on "Purchase (Expense + Budget)", choose who paid, and set the split percentages. That is one split for the whole expense and it does not change later in the flow.
+3. Under "Budgets", row 1 already shows 100.00. Select the first budget (Household) and change its amount to 60.00.
+4. Click "Add budget" to append a second row, select Groceries, and type 40.00.
+5. "Remaining" now reads 0.00 and the warning disappears, which enables "Submit".
+6. Submit once. One transaction, two budget entries (Household -60.00, Groceries -40.00) and two links are created in a single atomic call.
+7. The Expenses page (`/expenses`) shows the expense once, with the link icon.
+8. Open the transaction (`/transaction/:id`). "Linked budget entries" lists every entry with its budget name, description, amount and a "View budget entry →" link.
+9. Each budget page (`/budget`) shows its own debit, -60.00 under Household and -40.00 under Groceries, both marked as linked to this transaction.
+
+Deleting the transaction soft-deletes every linked budget entry, so all of the debits disappear together.
+
 ### Typical Flows
-- **"We just bought groceries for $50, I paid"** → Enter description, amount, select currency, check "Add Expense", select yourself as Paid By, split 50/50, submit
-- **"Add $200 salary credit to our joint budget"** → Enter description, amount, check "Update Budget", select Credit, pick budget, submit
-- **"Bought dinner for $80, also track in food budget"** → Check both toggles, fill all fields, submit once — expense and budget entry are created atomically with a link between them
+- **"We just bought groceries for $50, I paid"** → Enter description, amount, select currency, keep "Purchase", select yourself as Paid By, split 50/50, submit
+- **"Add $200 salary credit to our joint budget"** → Enter description, amount, switch "Action" to "Budget adjustment / Funding", select Credit, pick budget, submit
+- **"Bought dinner for $80, also track in food budget"** → Keep "Purchase", pick the food budget in the single allocation row, submit once: the expense and budget entry are created atomically with a link between them
+- **"Weekly shop of $100, 60 from household and 40 from groceries"** → Keep "Purchase", click "Add budget", type 60.00 and 40.00, submit once: one expense, two linked budget entries
 
 ---
 
@@ -133,14 +171,14 @@ Click/tap any row or card to expand it. Expanded view shows:
 - **Amount owed:** Breakdown by user with amounts
 - **Paid by:** Who paid and how much
 - **Net result:** "You are owed +$X.XX" (green) / "You owe -$X.XX" (red) / "No amount owed" (gray)
-- **"View linked budget entry"** link when a linked budget entry exists → navigates to `/budget-entry/:id`
+- **Linked budget entries:** one line per linked budget entry, each with a "View budget entry →" link to `/budget-entry/:id`
 
 ### Transaction Detail Page (`/transaction/:id`)
 Full detail view for a single transaction:
 
-The detail page shows the expense and any linked budget entry together. Deleting from this page asks for confirmation; a failed deletion leaves the page open and displays an error so it can be retried.
+The detail page shows the expense and every budget entry linked to it. Deleting from this page asks for confirmation; a failed deletion leaves the page open and displays an error so it can be retried.
 - All split information (paid by, owed amounts, per-user breakdown)
-- Linked budget entry card when a link exists, with a "View linked budget entry" button → `/budget-entry/:id`
+- A "Linked budget entries" section with one card per link, each showing the budget name, description, signed amount and a "View budget entry →" link to `/budget-entry/:id`. A transaction paid from two budgets lists both entries.
 
 ### Deleting a Transaction
 - Click the red trash icon on any row/card
