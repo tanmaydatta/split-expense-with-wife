@@ -1,5 +1,11 @@
 import { DashboardFormSchema } from "split-expense-shared-types";
-import { buildDefaultFormValues, getDefaultCurrency } from "./helpers";
+import {
+	buildDefaultFormValues,
+	getDefaultCurrency,
+	isBalanced,
+	newAllocation,
+	sumAllocations,
+} from "./helpers";
 
 describe("Dashboard helpers", () => {
 	it("honours INR as a supported group default currency", () => {
@@ -96,5 +102,69 @@ describe("Dashboard helpers", () => {
 		expect(values.addExpense).toBe(false);
 		expect(values.updateBudget).toBe(true);
 		expect(values.creditDebit).toBe("Credit");
+	});
+});
+
+describe("Dashboard allocation helpers", () => {
+	it("starts a new allocation at zero with no default split percentage", () => {
+		expect(newAllocation()).toEqual({ budgetId: "", amount: 0 });
+		expect(newAllocation("budget-1")).toEqual({
+			budgetId: "budget-1",
+			amount: 0,
+		});
+	});
+
+	it("sums allocation amounts in integer cents", () => {
+		expect(
+			sumAllocations([
+				{ budgetId: "a", amount: 0.1 },
+				{ budgetId: "b", amount: 0.2 },
+			]),
+		).toBe(0.3);
+	});
+
+	it("is balanced when the allocations cover the total exactly at cent boundaries", () => {
+		expect(
+			isBalanced(
+				[
+					{ budgetId: "a", amount: 60.1 },
+					{ budgetId: "b", amount: 39.9 },
+				],
+				100,
+			),
+		).toBe(true);
+	});
+
+	it("is balanced for signed debit allocations", () => {
+		expect(
+			isBalanced(
+				[
+					{ budgetId: "a", amount: -60.1 },
+					{ budgetId: "b", amount: -39.9 },
+				],
+				100,
+			),
+		).toBe(true);
+	});
+
+	it("is unbalanced when the allocations are a cent short or a cent over", () => {
+		expect(
+			isBalanced(
+				[
+					{ budgetId: "a", amount: 60.1 },
+					{ budgetId: "b", amount: 39.89 },
+				],
+				100,
+			),
+		).toBe(false);
+		expect(
+			isBalanced(
+				[
+					{ budgetId: "a", amount: 60.1 },
+					{ budgetId: "b", amount: 39.91 },
+				],
+				100,
+			),
+		).toBe(false);
 	});
 });

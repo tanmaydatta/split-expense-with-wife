@@ -1,5 +1,6 @@
 import { CURRENCIES } from "split-expense-shared-types";
 import type {
+	BudgetAllocation,
 	Currency,
 	DashboardUser,
 	ReduxState,
@@ -9,6 +10,38 @@ import {
 	defaultTransactionMode,
 	type TransactionEntryMode,
 } from "./transactionModes";
+
+// Allocations are typed in by hand: no default split percentages, each slice
+// starts at zero and the user enters the amount per budget.
+export function newAllocation(budgetId = ""): BudgetAllocation {
+	return { budgetId, amount: 0 };
+}
+
+// Money maths runs in integer cents so float drift (0.1 + 0.2) cannot make an
+// exact split look unbalanced.
+const toCents = (value: number): number => Math.round(value * 100);
+
+export function sumAllocations(
+	allocations: ReadonlyArray<BudgetAllocation>,
+): number {
+	return (
+		allocations.reduce((cents, allocation) => cents + toCents(allocation.amount), 0) /
+		100
+	);
+}
+
+// Balanced means the allocations cover the expense exactly, compared as
+// magnitudes because debit allocations are stored negative.
+export function isBalanced(
+	allocations: ReadonlyArray<BudgetAllocation>,
+	total: number,
+): boolean {
+	const allocatedCents = allocations.reduce(
+		(cents, allocation) => cents + toCents(allocation.amount),
+		0,
+	);
+	return Math.abs(allocatedCents) === Math.abs(toCents(total));
+}
 
 export function getDefaultCurrency(sessionCurrency?: string): Currency {
 	return sessionCurrency &&
