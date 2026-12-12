@@ -42,10 +42,12 @@ async function setFirstNames(
 	}
 }
 
-/** Full-page screenshot into docs/evidence/multi-budget, failing on a blank image. */
+/** Viewport screenshot into docs/evidence/multi-budget, failing on a blank image. */
 async function capture(page: Page, filename: string): Promise<void> {
 	const file = path.join(ARTIFACT_DIR, filename);
-	await page.screenshot({ path: file, fullPage: true });
+	// Viewport capture, not fullPage: these pages scroll inside a fixed-height
+	// shell, so fullPage would only ever return the shell (and clip the rest).
+	await page.screenshot({ path: file, fullPage: false });
 	const { size } = fs.statSync(file);
 	if (size < MIN_SCREENSHOT_BYTES) {
 		throw new Error(
@@ -81,7 +83,10 @@ test.describe("Multi-budget split", () => {
 		});
 		await setFirstNames(result, ["u1"]);
 
-		await page.setViewportSize({ width: 1280, height: 800 });
+		// Tall viewport: the app scrolls inside a fixed-height shell, so a full-page
+		// screenshot only ever captures the shell. A taller window is what makes the
+		// whole form (and both linked entries) visible in one image.
+		await page.setViewportSize({ width: 1280, height: 1400 });
 		await page.goto("/");
 		await expect(page.getByTestId("paid-by-select")).toBeVisible({
 			timeout: 20_000,
@@ -164,6 +169,7 @@ test.describe("Multi-budget split", () => {
 		await expect(page.getByTestId("expenses-container")).toContainText(
 			DESCRIPTION,
 		);
+		await page.getByTestId("expenses-container").scrollIntoViewIfNeeded();
 		await capture(page, "02-transaction-created.png");
 
 		await page.goto(`/transaction/${transactionId}`);
