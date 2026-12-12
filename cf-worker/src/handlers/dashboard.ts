@@ -28,6 +28,48 @@ type DbInstance = ReturnType<typeof getDb>;
 type ValidationFailure = { ok: false; message: string };
 type ValidationSuccess = { ok: true };
 type ValidationResult = ValidationFailure | ValidationSuccess;
+type AuthorizationResult = { ok: true } | { ok: false; status: number };
+
+// Convert a signed amount to integer cents, rounding to absorb float noise
+// (e.g. 60.1 * 100 = 6010.000000000001). Magnitude only: allocations are
+// negative for debits while expense.amount is positive.
+function toCents(amount: number): number {
+	return Math.round(Math.abs(amount) * 100);
+}
+
+// Validate the multi-budget form of the submission. Returns ok when `budgets`
+// is absent so the legacy single-`budget` path is untouched.
+function validateMultiBudget(body: DashboardSubmitRequest): ValidationResult {
+	const allocations = body.budgets;
+	if (allocations === undefined) return { ok: true };
+	if (body.budget) {
+		return { ok: false, message: "Cannot specify both budget and budgets" };
+	}
+	if (!body.expense) {
+		return { ok: false, message: "Expense is required when using budgets" };
+	}
+	if (allocations.length === 0) {
+		return { ok: false, message: "At least one budget allocation is required" };
+	}
+	const seen = new Set<string>();
+	for (const allocation of allocations) {
+		if (seen.has(allocation.budgetId)) {
+			return { ok: false, message: "Each budget can only be allocated once" };
+		}
+		seen.add(allocation.budgetId);
+	}
+	const allocatedCents = allocations.reduce(
+		(sum, allocation) => sum + toCents(allocation.amount),
+		0,
+	);
+	if (allocatedCents !== toCents(body.expense.amount)) {
+		return {
+			ok: false,
+			message: "Budget allocations must sum to the transaction amount",
+		};
+	}
+	return { ok: true };
+}
 
 // Cross-check expense and budget when both are present.
 // Compare absolute values because the frontend negates budget.amount for Debit entries.
@@ -55,12 +97,14 @@ function validateCurrencies(body: DashboardSubmitRequest): ValidationResult {
 
 // Validate the dashboard submission body (presence, amount/currency match, valid currencies).
 function validateBody(body: DashboardSubmitRequest): ValidationResult {
-	if (!body.expense && !body.budget) {
+	if (!body.expense && !body.budget && body.budgets === undefined) {
 		return {
 			ok: false,
 			message: "At least one of expense or budget is required",
 		};
 	}
+	const multi = validateMultiBudget(body);
+	if (!multi.ok) return multi;
 	const pair = validatePair(body);
 	if (!pair.ok) return pair;
 	return validateCurrencies(body);
@@ -156,6 +200,8 @@ async function processDashboardSubmit(
 	let transactionId: string | undefined;
 	let budgetEntryId: string | undefined;
 	let linkId: string | undefined;
+	const budgetEntryIds: string[] = [];
+	const linkIds: string[] = [];
 
 	if (body.expense) {
 		const out = await buildExpenseStatements(body.expense, groupId, db, env, category);
@@ -163,13 +209,41 @@ async function processDashboardSubmit(
 		queries.push(...out.queries);
 	}
 
-	if (body.budget) {
+	// Multi-budget split: one budget entry + one link per allocation, all in the
+	// same batch as the transaction. Validation guarantees `expense` is present
+	// and `budget` is absent whenever `budgets` is set.
+	if (body.budgets && body.expense) {
+		for (const allocation of body.budgets) {
+			const out = await buildBudgetStatements(
+				{
+					amount: allocation.amount,
+					description: body.expense.description,
+					budgetId: allocation.budgetId,
+					currency: body.expense.currency,
+				},
+				groupId,
+				db,
+				env,
+				category,
+			);
+			budgetEntryIds.push(out.budgetEntryId);
+			queries.push(...out.queries);
+			if (transactionId) {
+				const link = buildLinkStatement(db, transactionId, out.budgetEntryId, groupId);
+				linkIds.push(link.linkId);
+				queries.push(link.query);
+			}
+		}
+		// Singular fields stay populated for clients that only read them.
+		budgetEntryId = budgetEntryIds[0];
+		linkId = linkIds[0];
+	} else if (body.budget) {
 		const out = await buildBudgetStatements(body.budget, groupId, db, env, category);
 		budgetEntryId = out.budgetEntryId;
 		queries.push(...out.queries);
 	}
 
-	if (transactionId && budgetEntryId) {
+	if (transactionId && budgetEntryId && !body.budgets) {
 		const out = buildLinkStatement(db, transactionId, budgetEntryId, groupId);
 		linkId = out.linkId;
 		queries.push(out.query);
@@ -187,17 +261,32 @@ async function processDashboardSubmit(
 		transactionId,
 		budgetEntryId,
 		linkId,
+		...(body.budgets ? { budgetEntryIds, linkIds } : {}),
 	};
 }
 
-// Authorization check for the optional budget side.
+// Authorization check for the optional budget side(s).
+// Legacy single `budget` keeps its historical 400; multi-budget rejects with 403.
 async function ensureBudgetAuthorized(
 	body: DashboardSubmitRequest,
 	userId: string,
 	db: DbInstance,
-): Promise<boolean> {
-	if (!body.budget) return true;
-	return await isAuthorizedForBudgetDirect(db, userId, body.budget.budgetId);
+): Promise<AuthorizationResult> {
+	if (body.budgets) {
+		for (const allocation of body.budgets) {
+			if (!(await isAuthorizedForBudgetDirect(db, userId, allocation.budgetId))) {
+				return { ok: false, status: 403 };
+			}
+		}
+		return { ok: true };
+	}
+	if (!body.budget) return { ok: true };
+	const authorized = await isAuthorizedForBudgetDirect(
+		db,
+		userId,
+		body.budget.budgetId,
+	);
+	return authorized ? { ok: true } : { ok: false, status: 400 };
 }
 
 // Inner handler — assumes auth has resolved. Validates, authorizes, processes.
@@ -214,9 +303,9 @@ async function runDashboardSubmit(
 		return createErrorResponse(validation.message, 400, request, env);
 	}
 
-	const authorized = await ensureBudgetAuthorized(body, userId, db);
-	if (!authorized) {
-		return createErrorResponse("Unauthorized budget", 400, request, env);
+	const authorization = await ensureBudgetAuthorized(body, userId, db);
+	if (!authorization.ok) {
+		return createErrorResponse("Unauthorized budget", authorization.status, request, env);
 	}
 
 	try {
