@@ -304,6 +304,7 @@ function Dashboard(): JSX.Element {
 			{bankSource && <BankSourceBanner source={bankSource} />}
 			<Surface className="dashboard-form-surface">
 				<FormContainer
+					as={entryMode === "transfer" && !bankSource ? "div" : undefined}
 					className={bankSource ? "bank-add-form" : undefined}
 					data-test-id="expense-form"
 				>

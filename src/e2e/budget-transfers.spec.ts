@@ -31,6 +31,68 @@ const session = {
 		},
 	},
 };
+test("records a transfer from the add transaction page without reloading", async ({
+	page,
+}) => {
+	const requests: unknown[] = [];
+	await page.route("**/*", async (route) => {
+		const url = new URL(route.request().url()),
+			p = url.pathname;
+		let data: unknown;
+		if (p.includes("/auth/get-session")) data = session;
+		else if (p.includes("/.netlify/functions/")) {
+			if (p.endsWith("/budget-transfer")) {
+				requests.push(route.request().postDataJSON());
+				data = {
+					message: "Transfer recorded",
+					transferId: "pair",
+					sourceEntryId: "pair_source",
+					destinationEntryId: "pair_destination",
+					deleted: false,
+				};
+			} else if (p.endsWith("/budget_list")) data = [];
+			else if (p.endsWith("/budget_total")) data = [];
+			else if (p.endsWith("/categories"))
+				data = { enabled: true, categories: [], rules: [] };
+			else if (p.endsWith("/category-jobs")) data = { job: null };
+			else data = {};
+		}
+		if (data !== undefined)
+			await route.fulfill({
+				contentType: "application/json",
+				body: JSON.stringify(data),
+			});
+		else if (url.origin === "http://127.0.0.1:4326") await route.continue();
+		else await route.abort();
+	});
+
+	await page.goto("/");
+	const modeSelector = page.getByTestId("transaction-mode-selector");
+	await modeSelector.selectOption("transfer");
+	await expect(page.getByTestId("dashboard-transfer-container")).toBeVisible();
+	await page.getByLabel("To budget").selectOption("house");
+	await page.getByLabel("Amount", { exact: true }).fill("42.50");
+	await page.getByLabel("Currency").selectOption("GBP");
+	await page.getByLabel("Note (optional)").fill("Dashboard transfer");
+	await page
+		.getByRole("button", { name: "Record transfer", exact: true })
+		.click();
+
+	await expect(
+		page.getByText("Transfer recorded successfully.", { exact: true }),
+	).toBeVisible();
+	expect(requests).toHaveLength(1);
+	expect(requests[0]).toMatchObject({
+		sourceBudgetId: "food",
+		destinationBudgetId: "house",
+		amount: 42.5,
+		currency: "GBP",
+		note: "Dashboard transfer",
+	});
+	await expect(modeSelector).toHaveValue("transfer");
+	expect(page.url()).toBe("http://127.0.0.1:4326/");
+});
+
 test("create, review counterpart and delete a transfer pair", async ({
 	page,
 }, info) => {
