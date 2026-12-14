@@ -102,7 +102,7 @@ function same(row: TransferRow, input: BudgetTransferRequest) {
 		row.destination_budget_id === input.destinationBudgetId &&
 		row.amount === input.amount &&
 		row.currency === input.currency &&
-		row.added_time === `${input.date} 00:00:00` &&
+		row.added_time.slice(0, 10) === input.date &&
 		row.note === (input.note ?? "")
 	);
 }
@@ -128,7 +128,7 @@ export async function createTransfer(
 	}
 	const id = `btr_${ulid()}`,
 		now = formatSQLiteTime(),
-		date = `${input.date} 00:00:00`;
+		date = `${input.date} ${now.slice(11)}`;
 	const statements = [
 		env.DB.prepare(`INSERT INTO budget_transfers(id,group_id,actor_id,request_id,source_budget_id,destination_budget_id,amount,currency,added_time,note,created_at)
  SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM user WHERE id=? AND groupid=? AND signup_complete=1)
