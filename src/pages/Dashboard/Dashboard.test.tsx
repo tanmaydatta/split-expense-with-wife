@@ -130,4 +130,23 @@ describe("Dashboard - Purchase-first transaction entry", () => {
 			screen.getByRole("button", { name: /Transfer/i }),
 		).toBeInTheDocument();
 	});
+
+	it("renders the transfer form outside the transaction form", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "House", name: "House" },
+			{ id: "b2", budgetName: "Vacation", name: "Vacation" },
+		]);
+
+		const modeSelector = await screen.findByTestId("transaction-mode-selector");
+		fireEvent.change(modeSelector, { target: { value: "transfer" } });
+		await screen.findByTestId("dashboard-transfer-container");
+
+		expect(screen.getByLabelText("From budget")).toBeInTheDocument();
+		// Nested forms stop the submit event before React's root listener, so the
+		// browser navigates instead of calling the transfer mutation.
+		expect(screen.getByTestId("expense-form")).toBeInstanceOf(HTMLDivElement);
+		expect(screen.getByTestId("expense-form")).not.toBeInstanceOf(
+			HTMLFormElement,
+		);
+	});
 });
