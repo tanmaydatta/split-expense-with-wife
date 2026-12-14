@@ -227,6 +227,62 @@ describe("Unified Ledger API", () => {
 		);
 	});
 
+	it("records today's transfer at the current time so it sorts above earlier same-day entries", async () => {
+		const f = await fixture();
+		const today = new Date().toISOString().slice(0, 10);
+		// biome-ignore lint/suspicious/noExplicitAny: vitest global access
+		(globalThis as any).vi.setSystemTime(new Date(`${today}T13:30:00.000Z`));
+		try {
+			const transferRes = await worker.fetch(
+				new Request(
+					"https://localhost:8787/.netlify/functions/budget-transfer",
+					{
+						method: "POST",
+						headers: { Cookie: f.cookie, "Content-Type": "application/json" },
+						body: JSON.stringify({
+							requestId: "transfer-test-ordering-1",
+							sourceBudgetId: f.budgetIds.house,
+							destinationBudgetId: f.budgetIds.food,
+							amount: 10.0,
+							currency: "GBP",
+							date: today,
+							note: "Current time transfer",
+						}),
+					},
+				),
+				env,
+				createExecutionContext(),
+			);
+			expect(transferRes.status).toBe(200);
+			const transferData = (await transferRes.json()) as {
+				transferId: string;
+			};
+
+			await env.DB.prepare(
+				"INSERT INTO budget_entries (budget_entry_id, description, amount, currency, budget_id, added_time) VALUES (?, ?, ?, ?, ?, ?)",
+			)
+				.bind(
+					"be-earlier-today",
+					"Earlier today",
+					-5,
+					"GBP",
+					f.budgetIds.house,
+					`${today} 12:00:00`,
+				)
+				.run();
+
+			const res = await callLedgerList({}, f.cookie);
+			expect(res.status).toBe(200);
+			const data = (await res.json()) as LedgerListResponse;
+			expect(data.rows[0].id).toBe(`transfer:${transferData.transferId}`);
+			expect(data.rows[0].timestamp).toBe(`${today} 13:30:00`);
+			expect(data.rows[1].id).toBe("be:be-earlier-today");
+		} finally {
+			// biome-ignore lint/suspicious/noExplicitAny: vitest global access
+			(globalThis as any).vi.useRealTimers();
+		}
+	});
+
 	it("includes the whole dateTo day for purchases and adjustments", async () => {
 		const f = await fixture();
 		const day = "2026-03-01";
