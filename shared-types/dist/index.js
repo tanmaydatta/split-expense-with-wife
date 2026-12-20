@@ -200,6 +200,10 @@ export const DashboardActionSelectionSchema = z
     message: "Please select at least one action to perform",
     path: ["addExpense"],
 });
+export const DashboardBudgetSplitSchema = z.object({
+    budgetId: z.string().min(1),
+    percentage: z.number().min(0).max(100),
+});
 // Complete dashboard form schema with conditional validation
 export const DashboardFormSchema = z
     .object({
@@ -215,6 +219,7 @@ export const DashboardFormSchema = z
     users: z.array(DashboardUserSchema).optional(),
     // Budget-specific fields (conditional)
     budgetId: z.string().optional(),
+    budgetSplits: z.array(DashboardBudgetSplitSchema).optional(),
     creditDebit: z.union([z.literal("Credit"), z.literal("Debit")]).optional(),
 })
     .superRefine((data, ctx) => {
@@ -248,7 +253,34 @@ export const DashboardFormSchema = z
     }
     // Validate budget fields when updateBudget is true
     if (data.updateBudget) {
-        if (!data.budgetId) {
+        if (data.addExpense) {
+            if (!data.budgetSplits || data.budgetSplits.length === 0) {
+                ctx.addIssue({
+                    code: "custom",
+                    message: "Please select at least one budget",
+                    path: ["budgetSplits"],
+                });
+            }
+            else {
+                const budgetIds = data.budgetSplits.map((split) => split.budgetId);
+                if (new Set(budgetIds).size !== budgetIds.length) {
+                    ctx.addIssue({
+                        code: "custom",
+                        message: "Budget selections must be unique",
+                        path: ["budgetSplits"],
+                    });
+                }
+                const total = data.budgetSplits.reduce((sum, split) => sum + (split.percentage || 0), 0);
+                if (Math.abs(total - 100) > 0.01) {
+                    ctx.addIssue({
+                        code: "custom",
+                        message: "Budget split percentages must total exactly 100%",
+                        path: ["budgetSplits"],
+                    });
+                }
+            }
+        }
+        else if (!data.budgetId) {
             ctx.addIssue({
                 code: "custom",
                 message: "Please select a budget category",

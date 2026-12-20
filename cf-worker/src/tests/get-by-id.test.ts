@@ -134,6 +134,56 @@ describe("POST /transaction_get", () => {
 		expect(body.linkedBudgetEntry?.groupid).toBe(seed.ids.groups.g.id);
 	});
 
+	it("returns every linkedBudgetEntry for a split-budget transaction", async () => {
+		const seed = await postSeed({
+			users: [{ alias: "u1" }, { alias: "u2" }],
+			groups: [
+				{
+					alias: "g",
+					members: ["u1", "u2"],
+					budgets: [
+						{ alias: "food", name: "Food" },
+						{ alias: "house", name: "House" },
+					],
+				},
+			],
+			transactions: [
+				{
+					alias: "t",
+					group: "g",
+					amount: 100,
+					paidByShares: { u1: 60, u2: 40 },
+					splitPctShares: { u1: 50, u2: 50 },
+					description: "Shared shop",
+				},
+			],
+			budgetEntries: [
+				{ alias: "beFood", group: "g", budget: "food", amount: -30 },
+				{ alias: "beHouse", group: "g", budget: "house", amount: -70 },
+			],
+			expenseBudgetLinks: [
+				{ transaction: "t", budgetEntry: "beFood" },
+				{ transaction: "t", budgetEntry: "beHouse" },
+			],
+			authenticate: ["u1"],
+		});
+
+		const txId = seed.ids.transactions.t.id;
+		const foodId = seed.ids.budgetEntries.beFood.id;
+		const houseId = seed.ids.budgetEntries.beHouse.id;
+		const cookies = cookieHeaderFor(seed, "u1");
+
+		const res = await postEndpoint("transaction_get", { id: txId }, cookies);
+		expect(res.status).toBe(200);
+
+		const body = (await res.json()) as TransactionGetResponse;
+		expect(body.linkedBudgetEntries).toHaveLength(2);
+		expect(body.linkedBudgetEntries?.map((entry) => entry.id).sort()).toEqual(
+			[foodId, houseId].sort(),
+		);
+		expect(body.linkedBudgetEntry?.id).toBe(body.linkedBudgetEntries?.[0].id);
+	});
+
 	it("omits linkedBudgetEntry when no link exists", async () => {
 		const seed = await postSeed({
 			users: [{ alias: "u" }],

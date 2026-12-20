@@ -13,6 +13,7 @@ import type { getDb } from "../db";
 import { user } from "../db/schema/auth-schema";
 import {
 	budgetEntries,
+	budgetTotals,
 	expenseBudgetLinks,
 	transactions,
 	transactionUsers,
@@ -373,7 +374,12 @@ export async function handleSplitDelete(
 
 			// Find linked, live budget entries for cascade soft-delete
 			const linkedBeRows = await db
-				.select({ id: expenseBudgetLinks.budgetEntryId })
+				.select({
+					id: expenseBudgetLinks.budgetEntryId,
+					budgetId: budgetEntries.budgetId,
+					currency: budgetEntries.currency,
+					amount: budgetEntries.amount,
+				})
 				.from(expenseBudgetLinks)
 				.innerJoin(
 					budgetEntries,
@@ -425,12 +431,26 @@ export async function handleSplitDelete(
 				"remove",
 			);
 
-			// Soft-delete each linked budget entry as part of the atomic batch
+			// Soft-delete each linked budget entry and reverse its total as part of the atomic batch
 			const deleteBudgetEntries = linkedBeIds.map((id) =>
 				db
 					.update(budgetEntries)
 					.set({ deleted: deletedTime })
 					.where(eq(budgetEntries.budgetEntryId, id)),
+			);
+			const updateBudgetTotals = linkedBeRows.map((linked) =>
+				db
+					.update(budgetTotals)
+					.set({
+						totalAmount: sql`${budgetTotals.totalAmount} - ${linked.amount}`,
+						updatedAt: deletedTime,
+					})
+					.where(
+						and(
+							eq(budgetTotals.budgetId, linked.budgetId),
+							eq(budgetTotals.currency, linked.currency),
+						),
+					),
 			);
 
 			// Execute all statements in a single batch
@@ -439,6 +459,7 @@ export async function handleSplitDelete(
 				deleteTransactionUsers,
 				...balanceUpdates,
 				...deleteBudgetEntries,
+				...updateBudgetTotals,
 			]);
 
 			return createJsonResponse(

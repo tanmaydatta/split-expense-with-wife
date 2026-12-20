@@ -1,6 +1,6 @@
 import { readTransferInfo } from "../utils/budget-transfers";
 import { readRecordCategories } from "../utils/categories";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type {
 	BudgetEntry as BudgetEntryDto,
 	BudgetEntryGetRequest,
@@ -110,11 +110,11 @@ async function fetchTransactionUsers(
 	}));
 }
 
-// Fetch the linked, non-deleted budget entry sibling (if any).
-async function fetchLinkedBudgetEntry(
+// Fetch the linked, non-deleted budget entries for a transaction.
+async function fetchLinkedBudgetEntries(
 	db: DbInstance,
 	transactionId: string,
-): Promise<BudgetEntryDto | undefined> {
+): Promise<BudgetEntryDto[]> {
 	const rows = await db
 		.select({
 			row: budgetEntries,
@@ -133,11 +133,25 @@ async function fetchLinkedBudgetEntry(
 				isNull(budgetEntries.deleted),
 			),
 		)
-		.limit(1);
+		.orderBy(asc(budgetEntries.addedTime), asc(budgetEntries.budgetEntryId));
 
-	if (rows.length === 0) return undefined;
-	const { row, groupId, budgetName } = rows[0];
-	return toBudgetEntryDto(row, groupId, budgetName);
+	return rows.map(({ row, groupId, budgetName }) =>
+		toBudgetEntryDto(row, groupId, budgetName),
+	);
+}
+
+async function attachBudgetCategories(
+	env: Env,
+	groupId: string,
+	entries: BudgetEntryDto[],
+): Promise<void> {
+	const categoryMap = await readRecordCategories(
+		env,
+		groupId,
+		"budget",
+		entries.map((entry) => entry.id),
+	);
+	for (const entry of entries) Object.assign(entry, categoryMap.get(entry.id));
 }
 
 // Fetch the linked, non-deleted transaction sibling (if any) plus its
@@ -210,14 +224,15 @@ export async function handleTransactionGet(
 
 			const transaction = toTransactionDto(txRows[0]);
 			const tu = await fetchTransactionUsers(db, body.id, groupId);
-			const linkedBudgetEntry = await fetchLinkedBudgetEntry(db, body.id);
+			const linkedBudgetEntries = await fetchLinkedBudgetEntries(db, body.id);
  Object.assign(transaction,(await readRecordCategories(env,groupId,"expense",[body.id])).get(body.id));
- if(linkedBudgetEntry)Object.assign(linkedBudgetEntry,(await readRecordCategories(env,groupId,"budget",[linkedBudgetEntry.id])).get(linkedBudgetEntry.id));
+ await attachBudgetCategories(env, groupId, linkedBudgetEntries);
 
 			const responseBody: TransactionGetResponse = {
 				transaction,
 				transactionUsers: tu,
-				linkedBudgetEntry,
+				linkedBudgetEntry: linkedBudgetEntries[0],
+				linkedBudgetEntries,
 			};
 			return createJsonResponse(responseBody, 200, {}, request, env);
 		});

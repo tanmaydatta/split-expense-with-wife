@@ -31,6 +31,7 @@ export interface DashboardFormData {
 	bankSource?: DashboardSubmitRequest["bankSource"];
 	expense?: ExpenseFormData;
 	budget?: BudgetFormData;
+	budgetAllocations?: BudgetFormData[];
 	addExpense: boolean;
 	updateBudget: boolean;
 }
@@ -128,6 +129,15 @@ export function useDashboardSubmit() {
 					...rest,
 					amount: creditDebit === "Debit" ? -rest.amount : rest.amount,
 				};
+			}
+
+			if (formData.updateBudget && formData.budgetAllocations) {
+				payload.budgetAllocations = formData.budgetAllocations.map(
+					({ creditDebit, groupId: _groupId, ...rest }) => ({
+						...rest,
+						amount: creditDebit === "Debit" ? -rest.amount : rest.amount,
+					}),
+				);
 			}
 
 			return typedApi.post("/dashboard_submit", payload);

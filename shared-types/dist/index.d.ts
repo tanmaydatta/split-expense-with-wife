@@ -215,6 +215,12 @@ export interface TransactionsListResponse {
     transactions: Transaction[];
     transactionDetails: Record<string, TransactionUser[]>;
 }
+export interface DashboardBudgetAllocationRequest {
+    amount: number;
+    description: string;
+    budgetId: string;
+    currency: string;
+}
 export interface DashboardSubmitRequest {
     categoryVersions?: Record<string, number>;
     categoryId?: string | null;
@@ -235,12 +241,15 @@ export interface DashboardSubmitRequest {
         budgetId: string;
         currency: string;
     };
+    budgetAllocations?: DashboardBudgetAllocationRequest[];
 }
 export interface DashboardSubmitResponse {
     message: string;
     transactionId?: string;
     budgetEntryId?: string;
     linkId?: string;
+    budgetEntryIds?: string[];
+    linkIds?: string[];
 }
 export interface TransactionGetRequest {
     id: string;
@@ -249,6 +258,7 @@ export interface TransactionGetResponse {
     transaction: Transaction;
     transactionUsers: TransactionUser[];
     linkedBudgetEntry?: BudgetEntry;
+    linkedBudgetEntries?: BudgetEntry[];
 }
 export interface BudgetEntryGetRequest {
     id: string;
@@ -878,6 +888,10 @@ export declare const DashboardActionSelectionSchema: z.ZodObject<{
     addExpense: z.ZodBoolean;
     updateBudget: z.ZodBoolean;
 }, z.core.$strip>;
+export declare const DashboardBudgetSplitSchema: z.ZodObject<{
+    budgetId: z.ZodString;
+    percentage: z.ZodNumber;
+}, z.core.$strip>;
 export declare const DashboardFormSchema: z.ZodObject<{
     addExpense: z.ZodBoolean;
     updateBudget: z.ZodBoolean;
@@ -902,6 +916,10 @@ export declare const DashboardFormSchema: z.ZodObject<{
         percentage: z.ZodNumber;
     }, z.core.$strip>>>;
     budgetId: z.ZodOptional<z.ZodString>;
+    budgetSplits: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        budgetId: z.ZodString;
+        percentage: z.ZodNumber;
+    }, z.core.$strip>>>;
     creditDebit: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"Credit">, z.ZodLiteral<"Debit">]>>;
 }, z.core.$strip>;
 export declare const AddExpenseActionSchema: z.ZodObject<{
@@ -996,6 +1014,7 @@ export declare const ScheduledActionHistoryQuerySchema: z.ZodObject<{
 export type LoginFormInput = z.infer<typeof LoginFormSchema>;
 export type SignUpFormInput = z.infer<typeof SignUpFormSchema>;
 export type DashboardFormInput = z.infer<typeof DashboardFormSchema>;
+export type DashboardBudgetSplitInput = z.infer<typeof DashboardBudgetSplitSchema>;
 export type DashboardUserInput = z.infer<typeof DashboardUserSchema>;
 export type DashboardCoreFieldsInput = z.infer<typeof DashboardCoreFieldsSchema>;
 export type DashboardExpenseFieldsInput = z.infer<typeof DashboardExpenseFieldsSchema>;

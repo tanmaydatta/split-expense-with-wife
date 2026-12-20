@@ -48,14 +48,17 @@ export default function TransactionDetail() {
 			<UiPageHeader>
 				<div>
 					<UiPageTitle>Expense details</UiPageTitle>
-					<UiPageDescription>Review this expense and its linked budget entry.</UiPageDescription>
+					<UiPageDescription>Review this expense and its linked budget entries.</UiPageDescription>
 				</div>
 				<UiButton type="button" onClick={() => navigate(-1)} data-test-id="back-link">← Back</UiButton>
 			</UiPageHeader>
 			{del.error && <ErrorContainer message={del.error.message || "Could not delete expense"} onClose={del.reset} />}
 			<TransactionCard
 				transaction={frontendTx}
-				linkedBudgetEntry={data.linkedBudgetEntry}
+				linkedBudgetEntries={
+					data.linkedBudgetEntries ??
+					(data.linkedBudgetEntry ? [data.linkedBudgetEntry] : [])
+				}
 				expanded
 			>
 				<TransactionDetails {...frontendTx} />

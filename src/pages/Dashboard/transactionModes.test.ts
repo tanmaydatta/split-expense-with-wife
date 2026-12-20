@@ -60,6 +60,43 @@ describe("transactionModes", () => {
 			});
 		});
 
+		it("maps a multi-budget purchase to one expense plus separate budget allocations", () => {
+			const splitInput: DashboardFormInput = {
+				...sampleFormInput,
+				amount: 100,
+				budgetSplits: [
+					{ budgetId: "budget-food", percentage: 30 },
+					{ budgetId: "budget-house", percentage: 70 },
+				],
+			};
+
+			const payload = toExistingSubmitPayload(splitInput, "purchase", {
+				groupId: "group-123",
+			});
+
+			expect(payload).not.toBeNull();
+			expect(payload?.expense?.amount).toBe(100);
+			expect(payload?.budget).toBeUndefined();
+			expect(payload?.budgetAllocations).toEqual([
+				{
+					amount: 30,
+					description: "Groceries",
+					budgetId: "budget-food",
+					currency: "GBP",
+					creditDebit: "Debit",
+					groupId: "group-123",
+				},
+				{
+					amount: 70,
+					description: "Groceries",
+					budgetId: "budget-house",
+					currency: "GBP",
+					creditDebit: "Debit",
+					groupId: "group-123",
+				},
+			]);
+		});
+
 		it("maps split_only to expense only with zero budget impact", () => {
 			const payload = toExistingSubmitPayload(sampleFormInput, "split_only", {
 				groupId: "group-123",

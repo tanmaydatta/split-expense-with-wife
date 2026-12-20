@@ -519,6 +519,75 @@ export async function handleBudget(
 	}
 }
 
+type BudgetEntryRow = typeof budgetEntries.$inferSelect;
+
+async function findLinkedLiveTransactionIds(
+	db: ReturnType<typeof getDb>,
+	entryId: string,
+	groupId: string,
+): Promise<string[]> {
+	const rows = await db
+		.select({ id: expenseBudgetLinks.transactionId })
+		.from(expenseBudgetLinks)
+		.innerJoin(
+			transactions,
+			eq(transactions.transactionId, expenseBudgetLinks.transactionId),
+		)
+		.where(
+			and(
+				eq(expenseBudgetLinks.budgetEntryId, entryId),
+				isNull(transactions.deleted),
+				eq(expenseBudgetLinks.groupId, groupId),
+			),
+		);
+	return [...new Set(rows.map((row) => row.id))];
+}
+
+async function collectCascadeBudgetEntries(
+	db: ReturnType<typeof getDb>,
+	entry: BudgetEntryRow,
+	linkedTxIds: string[],
+	groupId: string,
+): Promise<BudgetEntryRow[]> {
+	// A split expense can link one transaction to several budget entries.
+	// Deleting any linked entry cascades the whole group so no sibling is orphaned.
+	const entriesToDelete = new Map<string, BudgetEntryRow>();
+	entriesToDelete.set(entry.budgetEntryId, entry);
+	if (linkedTxIds.length > 0) {
+		const siblingRows = await db
+			.select({ entry: budgetEntries })
+			.from(budgetEntries)
+			.innerJoin(
+				expenseBudgetLinks,
+				eq(expenseBudgetLinks.budgetEntryId, budgetEntries.budgetEntryId),
+			)
+			.where(
+				and(
+					inArray(expenseBudgetLinks.transactionId, linkedTxIds),
+					eq(expenseBudgetLinks.groupId, groupId),
+					isNull(budgetEntries.deleted),
+				),
+			);
+		for (const row of siblingRows) {
+			entriesToDelete.set(row.entry.budgetEntryId, row.entry);
+		}
+	}
+	return [...entriesToDelete.values()];
+}
+
+async function hasTransferEntry(
+	env: Env,
+	entries: BudgetEntryRow[],
+): Promise<boolean> {
+	if (entries.length === 0) return false;
+	const transfer = await env.DB.prepare(
+		"SELECT entry_id FROM json_each(?) selected JOIN budget_transfer_entries t ON t.entry_id=selected.value LIMIT 1",
+	)
+		.bind(JSON.stringify(entries.map((entry) => entry.budgetEntryId)))
+		.first();
+	return Boolean(transfer);
+}
+
 // Handle budget deletion
 export async function handleBudgetDelete(
 	request: Request,
@@ -563,42 +632,51 @@ export async function handleBudgetDelete(
 			}
 
 			const deletedTime = formatSQLiteTime();
+			const groupId = String(session.currentUser.groupid);
 
 			// Find linked, live transactions for cascade soft-delete
-			const linkedTxRows = await db
-				.select({ id: expenseBudgetLinks.transactionId })
-				.from(expenseBudgetLinks)
-				.innerJoin(
-					transactions,
-					eq(transactions.transactionId, expenseBudgetLinks.transactionId),
-				)
-				.where(
-					and(
-						eq(expenseBudgetLinks.budgetEntryId, body.id),
-						isNull(transactions.deleted),
-						eq(expenseBudgetLinks.groupId, String(session.currentUser.groupid)),
-					),
+			const linkedTxIds = await findLinkedLiveTransactionIds(
+				db,
+				body.id,
+				groupId,
+			);
+			const entriesToRemove = await collectCascadeBudgetEntries(
+				db,
+				entry,
+				linkedTxIds,
+				groupId,
+			);
+			if (await hasTransferEntry(env, entriesToRemove)) {
+				return createErrorResponse(
+					"Transfers cannot be deleted through expenses",
+					409,
+					request,
+					env,
 				);
-			const linkedTxIds = linkedTxRows.map((r) => r.id);
+			}
 
 			// Prepare Drizzle statements for batch operation
-			const deleteBudget = db
-				.update(budgetEntries)
-				.set({ deleted: deletedTime })
-				.where(eq(budgetEntries.budgetEntryId, body.id));
+			const deleteBudgetEntries = entriesToRemove.map((removed) =>
+				db
+					.update(budgetEntries)
+					.set({ deleted: deletedTime })
+					.where(eq(budgetEntries.budgetEntryId, removed.budgetEntryId)),
+			);
 
-			const updateBudgetTotal = db
-				.update(budgetTotals)
-				.set({
-					totalAmount: sql`${budgetTotals.totalAmount} - ${entry.amount}`,
-					updatedAt: deletedTime,
-				})
-				.where(
-					and(
-						eq(budgetTotals.budgetId, entry.budgetId),
-						eq(budgetTotals.currency, entry.currency),
+			const updateBudgetTotals = entriesToRemove.map((removed) =>
+				db
+					.update(budgetTotals)
+					.set({
+						totalAmount: sql`${budgetTotals.totalAmount} - ${removed.amount}`,
+						updatedAt: deletedTime,
+					})
+					.where(
+						and(
+							eq(budgetTotals.budgetId, removed.budgetId),
+							eq(budgetTotals.currency, removed.currency),
+						),
 					),
-				);
+			);
 
 			// Soft-delete each linked transaction and its transaction_users as part of the atomic batch
 			const deleteLinkedTransactions = linkedTxIds.map((id) =>
@@ -615,12 +693,13 @@ export async function handleBudgetDelete(
 			);
 
 			// Execute all statements in a single batch
-			await db.batch([
-				deleteBudget,
-				updateBudgetTotal,
+			const statements = [
+				...deleteBudgetEntries,
+				...updateBudgetTotals,
 				...deleteLinkedTransactions,
 				...deleteLinkedTransactionUsers,
-			]);
+			];
+			await db.batch([statements[0], ...statements.slice(1)]);
 
 			return createJsonResponse(
 				{

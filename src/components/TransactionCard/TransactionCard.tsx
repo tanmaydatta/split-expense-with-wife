@@ -24,6 +24,8 @@ interface TransactionCardProps {
 	expanded?: boolean;
 	/** Pre-fetched linked budget entry (used by TransactionDetail page to avoid double fetch) */
 	linkedBudgetEntry?: BudgetEntry;
+	/** Pre-fetched linked budget entries for split-budget expenses */
+	linkedBudgetEntries?: BudgetEntry[];
 }
 
 export const TransactionCard: React.FC<TransactionCardProps> = ({
@@ -35,19 +37,27 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
 	children,
 	expanded = false,
 	linkedBudgetEntry: linkedBudgetEntryProp,
+	linkedBudgetEntries: linkedBudgetEntriesProp,
 }) => {
 	const isExpanded = !selectionMode && (expanded || isSelected);
 
-	// Fetch full transaction detail when expanded so we can show the linked budget entry.
-	// Skip if a linkedBudgetEntry was already supplied via prop (TransactionDetail page pre-fetches it).
+	// Fetch full transaction detail when expanded so we can show linked budget entries.
+	// Skip if linked entries were already supplied via props (TransactionDetail page pre-fetches them).
+	const hasPrefetchedLinked = Boolean(
+		linkedBudgetEntriesProp || linkedBudgetEntryProp,
+	);
 	const { data: txDetail } = useTransaction(
-		isExpanded && !linkedBudgetEntryProp
+		isExpanded && !hasPrefetchedLinked
 			? transaction.transactionId
 			: undefined,
 	);
 
-	const linkedBudgetEntry =
-		linkedBudgetEntryProp ?? txDetail?.linkedBudgetEntry;
+	const linkedBudgetEntries = linkedBudgetEntriesProp ??
+		(linkedBudgetEntryProp
+			? [linkedBudgetEntryProp]
+			: txDetail?.linkedBudgetEntries ??
+				(txDetail?.linkedBudgetEntry ? [txDetail.linkedBudgetEntry] : []));
+	const linkedBudgetEntry = linkedBudgetEntries[0];
 
 	const handleClick = () => {
 		if (onSelect) {
@@ -128,37 +138,49 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
 			{isExpanded && <CategoryEditor kind="expense" id={transaction.transactionId} record={txDetail?.transaction ?? transaction} linked={linkedBudgetEntry}/>}
  {isExpanded && <BankRecordLinks transactionId={transaction.transactionId} />}
 
-			{/* Linked budget entry section */}
-			{isExpanded && linkedBudgetEntry && (
+			{/* Linked budget entries section */}
+			{isExpanded && linkedBudgetEntries.length > 0 && (
 				<section
 					className="linked-sibling"
 					data-test-id="transaction-card-linked-budget"
 				>
-					<h4>Linked budget entry</h4>
-					<p className="linked-sibling-date">
-						<Calendar />
-						<span>{dateToFullStr(new Date(linkedBudgetEntry.addedTime))}</span>
-					</p>
-					<p>
-						<strong>{linkedBudgetEntry.name}</strong>:{" "}
-						{linkedBudgetEntry.description}
-					</p>
-					<p
-						className={`linked-budget-amount ${
-							linkedBudgetEntry.amount >= 0 ? "positive" : "negative"
-						}`}
-					>
-						Amount:{" "}
-						{linkedBudgetEntry.amount >= 0 ? "+" : "-"}
-						{getCurrencySymbol(linkedBudgetEntry.currency)}
-						{Math.abs(linkedBudgetEntry.amount).toFixed(2)}
-					</p>
-					<Link
-						to={`/budget-entry/${linkedBudgetEntry.id}`}
-						data-test-id="view-linked-budget-entry"
-					>
-						View budget entry →
-					</Link>
+					<h4>
+						{linkedBudgetEntries.length === 1
+							? "Linked budget entry"
+							: "Linked budget entries"}
+					</h4>
+					{linkedBudgetEntries.map((entry) => (
+						<div
+							key={entry.id}
+							className="linked-sibling-entry"
+							data-test-id="transaction-card-linked-budget-entry"
+							data-budget-entry-id={entry.id}
+						>
+							<p className="linked-sibling-date">
+								<Calendar />
+								<span>{dateToFullStr(new Date(entry.addedTime))}</span>
+							</p>
+							<p>
+								<strong>{entry.name}</strong>: {entry.description}
+							</p>
+							<p
+								className={`linked-budget-amount ${
+									entry.amount >= 0 ? "positive" : "negative"
+								}`}
+							>
+								Amount: {entry.amount >= 0 ? "+" : "-"}
+								{getCurrencySymbol(entry.currency)}
+								{Math.abs(entry.amount).toFixed(2)}
+							</p>
+							<Link
+								to={`/budget-entry/${entry.id}`}
+								data-test-id="view-linked-budget-entry"
+								data-budget-entry-id={entry.id}
+							>
+								View budget entry →
+							</Link>
+						</div>
+					))}
 				</section>
 			)}
 		</Card>

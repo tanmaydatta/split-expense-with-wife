@@ -84,3 +84,6 @@ migrate-passwords.sh
 
 # Private household category preview manifests (IDs and description hashes)
 .category-backfill/
+
+# Local verification runs and proof artifacts
+.verify/

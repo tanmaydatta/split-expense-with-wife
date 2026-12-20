@@ -1,5 +1,6 @@
 import type { DashboardFormData } from "@/hooks/useDashboard";
 import type { DashboardFormInput } from "split-expense-shared-types";
+import { calculateBudgetAllocations } from "./budgetSplits";
 
 export type TransactionEntryMode =
 	| "purchase"
@@ -48,15 +49,48 @@ export function toExistingSubmitPayload(
 		};
 	}
 
-	if (updateBudget && values.budgetId) {
-		payload.budget = {
-			amount: values.amount ?? 0,
-			description: values.description,
-			budgetId: values.budgetId,
-			currency: values.currency,
-			creditDebit: values.creditDebit ?? (mode === "purchase" ? "Debit" : "Debit"),
-			groupId: options.groupId ?? "",
-		};
+	if (updateBudget) {
+		const creditDebit = values.creditDebit ?? "Debit";
+		if (mode === "purchase" && !options.bankSource) {
+			const splits =
+				values.budgetSplits && values.budgetSplits.length > 0
+					? values.budgetSplits
+					: values.budgetId
+						? [{ budgetId: values.budgetId, percentage: 100 }]
+						: [];
+			const allocations = calculateBudgetAllocations(
+				values.amount ?? 0,
+				splits,
+			);
+			if (allocations.length > 1) {
+				payload.budgetAllocations = allocations.map((allocation) => ({
+					amount: allocation.amount,
+					description: values.description,
+					budgetId: allocation.budgetId,
+					currency: values.currency,
+					creditDebit,
+					groupId: options.groupId ?? "",
+				}));
+			} else if (allocations.length === 1) {
+				payload.budget = {
+					amount: allocations[0].amount,
+					description: values.description,
+					budgetId: allocations[0].budgetId,
+					currency: values.currency,
+					creditDebit,
+					groupId: options.groupId ?? "",
+				};
+			}
+		} else if (values.budgetId) {
+			payload.budget = {
+				amount: values.amount ?? 0,
+				description: values.description,
+				budgetId: values.budgetId,
+				currency: values.currency,
+				creditDebit,
+				groupId: options.groupId ?? "",
+			};
+		}
 	}
 
 	return payload;
