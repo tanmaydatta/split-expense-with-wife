@@ -135,3 +135,9 @@
 	font-size: var(--font-size-small);
 	font-weight: 600;
 }
+
+.linked-sibling-entry + .linked-sibling-entry {
+	margin-top: var(--spacing-medium);
+	padding-top: var(--spacing-medium);
+	border-top: 1px solid var(--ui-border, #e2e8f0);
+}
