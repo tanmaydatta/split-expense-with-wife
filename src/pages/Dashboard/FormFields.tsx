@@ -268,6 +268,12 @@ export function BudgetSplitFields({
 				{(field: any) => {
 					const splits: BudgetSplit[] = field.state.value || [];
 					const allocations = calculateBudgetAllocations(amount ?? 0, splits);
+					const allocationByBudget = new Map(
+						allocations.map((allocation) => [
+							allocation.budgetId,
+							allocation.amount,
+						]),
+					);
 					const total = splits.reduce(
 						(sum, split) => sum + (split.percentage || 0),
 						0,
@@ -278,34 +284,68 @@ export function BudgetSplitFields({
 					};
 					return (
 						<>
-							<div
-								className="budget-split-toggles"
-								role="group"
-								aria-label="Budgets"
-							>
+							<div className="budget-split-list" role="group" aria-label="Budgets">
 								{budgets.map((budget) => {
-									const selected = splits.some(
-										(split) => split.budgetId === budget.id,
+									const split = splits.find(
+										(item) => item.budgetId === budget.id,
 									);
+									const selected = Boolean(split);
+									const label = budgetLabel(budget);
 									return (
-										<label key={budget.id} className="budget-split-toggle">
-											<input
-												type="checkbox"
-												checked={selected}
-												disabled={loading}
-												data-test-id={`budget-split-toggle-${budget.id}`}
+										<div
+											key={budget.id}
+											className={`budget-split-row${selected ? " selected" : ""}`}
+											data-test-id={`budget-split-row-${budget.id}`}
+										>
+											<label className="budget-split-toggle">
+												<input
+													type="checkbox"
+													checked={selected}
+													disabled={loading}
+													data-test-id={`budget-split-toggle-${budget.id}`}
+													onChange={(event) =>
+														updateSplits(
+															toggleBudgetSplit(
+																splits,
+																budget.id,
+																event.target.checked,
+															),
+														)
+													}
+												/>
+												<span>{label}</span>
+											</label>
+											<Input
+												type="number"
+												placeholder="—"
+												step="0.01"
+												min="0"
+												max="100"
+												value={split?.percentage?.toString() || ""}
+												aria-label={`${label} budget percentage`}
+												data-test-id={`budget-split-percentage-${budget.id}`}
+												disabled={loading || !selected}
 												onChange={(event) =>
 													updateSplits(
-														toggleBudgetSplit(
+														updateBudgetSplitPercentage(
 															splits,
 															budget.id,
-															event.target.checked,
+															parseFloat(event.target.value) || 0,
 														),
 													)
 												}
 											/>
-											<span>{budgetLabel(budget)}</span>
-										</label>
+											<span
+												className="budget-split-amount"
+												data-test-id={`budget-split-amount-${budget.id}`}
+											>
+												{selected
+													? `${getCurrencySymbol(currency ?? "GBP")}${(
+															allocationByBudget.get(budget.id) ?? 0
+														).toFixed(2)}`
+													: "—"}
+											</span>
+										</div>
 									);
 								})}
 							</div>
@@ -316,52 +356,6 @@ export function BudgetSplitFields({
 								>
 									Select at least one budget.
 								</p>
-							)}
-							{splits.length > 0 && (
-								<SplitPercentageContainer className="budget-split-inputs">
-									{splits.map((split, index) => {
-										const budget = budgets.find(
-											(item) => item.id === split.budgetId,
-										);
-										const allocation = allocations[index];
-										return (
-											<SplitPercentageInputContainer key={split.budgetId}>
-												<label>
-													{budget ? budgetLabel(budget) : split.budgetId}
-												</label>
-												<div className="budget-split-input-row">
-													<Input
-														type="number"
-														placeholder="Percentage"
-														step="0.01"
-														min="0"
-														max="100"
-														value={split.percentage?.toString() || ""}
-														aria-label={`${budget ? budgetLabel(budget) : split.budgetId} budget percentage`}
-														data-test-id={`budget-split-percentage-${split.budgetId}`}
-														disabled={loading}
-														onChange={(event) =>
-															updateSplits(
-																updateBudgetSplitPercentage(
-																	splits,
-																	split.budgetId,
-																	parseFloat(event.target.value) || 0,
-																),
-															)
-														}
-													/>
-													<span
-														className="budget-split-amount"
-														data-test-id={`budget-split-amount-${split.budgetId}`}
-													>
-														{getCurrencySymbol(currency ?? "GBP")}
-														{(allocation?.amount ?? 0).toFixed(2)}
-													</span>
-												</div>
-											</SplitPercentageInputContainer>
-										);
-									})}
-								</SplitPercentageContainer>
 							)}
 							<div
 								className="budget-split-total"

@@ -85,50 +85,63 @@
 .budget-split-fields {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	margin-top: 0.5rem;
 }
 
-.budget-split-toggles {
+.budget-split-list {
 	display: flex;
-	flex-wrap: wrap;
+	flex-direction: column;
 	gap: 8px;
-	margin-bottom: 0.25rem;
 }
 
-.budget-split-toggle {
+.budget-split-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 132px 92px;
+	align-items: center;
+	gap: 8px;
+}
+
+.budget-split-row .budget-split-toggle {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 8px 12px;
-	border: 1px solid var(--ui-border-strong);
-	border-radius: var(--ui-radius-sm);
-	background: var(--ui-surface);
+	gap: 8px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
 	color: var(--ui-text);
 	font-size: 14px;
+	font-weight: 500;
 	cursor: pointer;
 }
 
 .budget-split-toggle input {
-	width: 16px;
-	height: 16px;
+	width: 18px;
+	height: 18px;
+	flex: 0 0 18px;
 	margin: 0;
 	accent-color: var(--ui-accent);
 }
 
-.budget-split-input-row {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.budget-split-toggle span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.budget-split-input-row input {
-	flex: 1;
+.budget-split-row input[type="number"] {
+	width: 100%;
 	min-width: 0;
+	margin: 0;
+}
+
+.budget-split-row:not(.selected) input[type="number"] {
+	opacity: 0.55;
 }
 
 .budget-split-amount {
-	min-width: 72px;
 	text-align: right;
 	font-size: 14px;
 	font-weight: 600;
@@ -147,6 +160,12 @@
 	font-size: 13px;
 	color: var(--color-danger, #dc3545);
 	margin: 0 0 0.5rem;
+}
+
+@media (max-width: 480px) {
+	.budget-split-row {
+		grid-template-columns: minmax(0, 1fr) 96px 72px;
+	}
 }
 
 .action-selection label {
