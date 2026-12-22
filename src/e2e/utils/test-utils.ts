@@ -36,53 +36,36 @@ export interface TestBudget {
 export async function getCurrentUserId(
 	testHelper: TestHelper,
 ): Promise<string> {
-	// Get current user ID from sidebar welcome message
 	const currentUrl = testHelper.page.url();
-	// Wait a moment for page to be fully loaded
-	await testHelper.page.waitForTimeout(1000);
-
-	// Check if we're on mobile
 	const isMobile = await testHelper.isMobile();
 
-	// If mobile, click hamburger menu to open sidebar
 	if (isMobile) {
-		const hamburgerButton = testHelper.page.locator("button:has(span)").first();
-		if ((await hamburgerButton.count()) > 0) {
-			await hamburgerButton.click();
-			await testHelper.page.waitForTimeout(500); // Wait for sidebar to open
+		const openButton = testHelper.page
+			.getByRole("button", { name: "Open navigation" })
+			.first();
+		await openButton
+			.waitFor({ state: "visible", timeout: getCITimeout(5000) })
+			.catch(() => {});
+		if (await openButton.isVisible().catch(() => false)) {
+			await openButton.click();
 		}
 	}
 
-	// Look for sidebar welcome message with user ID
-	const welcomeElement = testHelper.page.locator(
-		'[data-test-id^="sidebar-welcome-"]',
-	);
-	if ((await welcomeElement.count()) > 0) {
-		const testId = await welcomeElement.getAttribute("data-test-id");
-
-		if (testId && testId.startsWith("sidebar-welcome-")) {
-			// Extract user ID from data-test-id like "sidebar-welcome-{userId}"
-			const userId = testId.replace("sidebar-welcome-", "");
-
-			// If mobile, close sidebar by clicking hamburger again
-			if (isMobile) {
-				// const hamburgerButton = testHelper.page.locator('button:has(span)').first();
-				// if (await hamburgerButton.count() > 0) {
-				//   await hamburgerButton.click();
-				//   await testHelper.page.waitForTimeout(500); // Wait for sidebar to close
-				// }
-				await testHelper.page.goto(currentUrl);
-			}
-
-			return userId;
-		}
+	const welcomeElement = testHelper.page
+		.locator('[data-test-id^="sidebar-welcome-"]:visible')
+		.first();
+	await welcomeElement.waitFor({
+		state: "visible",
+		timeout: getCITimeout(10000),
+	});
+	const testId = await welcomeElement.getAttribute("data-test-id");
+	if (testId?.startsWith("sidebar-welcome-")) {
+		const userId = testId.replace("sidebar-welcome-", "");
+		if (isMobile) await testHelper.page.keyboard.press("Escape");
+		return userId;
 	}
 
-	// If mobile and sidebar didn't work, close it anyway
-	if (isMobile) {
-		await testHelper.page.goto(currentUrl);
-	}
-
+	if (isMobile) await testHelper.page.keyboard.press("Escape");
 	throw new Error(
 		"Could not get current user ID from sidebar welcome message. Make sure user is logged in and the page has loaded completely.",
 	);
@@ -105,8 +88,6 @@ export class TestHelper {
 	async login(user: TestUser): Promise<void> {
 		await this.page.goto("/login");
 		await this.page.waitForSelector('[data-test-id="username-input"]');
-		await this.page.waitForTimeout(2000);
-
 		await this.page.fill('[data-test-id="username-input"]', user.username);
 		await this.page.fill('[data-test-id="password-input"]', user.password);
 		await this.page.click('[data-test-id="login-button"]');
@@ -120,7 +101,6 @@ export class TestHelper {
 			timeout: getCITimeout(10000),
 		});
 		console.log("Dashboard loaded successfully");
-		await this.page.waitForTimeout(1000);
 	}
 
 	/**
@@ -128,7 +108,6 @@ export class TestHelper {
 	 */
 	async logout(): Promise<void> {
 		await this.page.click(".SidebarItem.logout");
-		await this.page.waitForTimeout(2000);
 		// Wait for login form to appear after logout
 		await expect(this.page.locator(".LoginWrapper")).toBeVisible();
 	}
@@ -164,7 +143,6 @@ export class TestHelper {
 		// // Use text-based selector that works with styled components
 		// await this.page.click(`text="${page}"`);
 
-		// Wait for navigation to complete
 		const urlMap = {
 			Add: "/",
 			Expenses: "/expenses",
@@ -173,9 +151,24 @@ export class TestHelper {
 			"Monthly Budget": "/monthly-budget",
 			Settings: "/settings",
 		};
+		const readyMap = {
+			Add: '[data-test-id="dashboard-container"]',
+			Expenses: '[data-test-id="expenses-container"]',
+			Balances: '[data-test-id="balances-container"]',
+			Budget: '[data-test-id="budget-container"]',
+			"Monthly Budget": '[data-test-id="monthly-budget-container"]',
+			Settings: '[data-test-id="settings-container"]',
+		};
 		console.log("Navigating to page:", page, urlMap[page]);
 		await this.page.goto(urlMap[page]);
-		await this.page.waitForTimeout(3000);
+		await this.page
+			.locator(readyMap[page])
+			.first()
+			.waitFor({ state: "visible", timeout: getCITimeout(15000) })
+			.catch(() => {});
+		await this.page
+			.waitForLoadState("networkidle", { timeout: getCITimeout(5000) })
+			.catch(() => {});
 	}
 
 	/**
@@ -260,7 +253,9 @@ export class TestHelper {
 		await this.page.waitForFunction(() => !document.querySelector(".loader"), {
 			timeout: getCITimeout(10000),
 		});
-		await this.page.waitForTimeout(1000);
+		await this.page
+			.waitForLoadState("networkidle", { timeout: getCITimeout(5000) })
+			.catch(() => {});
 	}
 
 	/**

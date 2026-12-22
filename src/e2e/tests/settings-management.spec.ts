@@ -95,9 +95,6 @@ class SettingsTestHelper {
 	}
 
 	async getBudgetCategories() {
-		// Wait for the Settings page to load data
-		await this.page.waitForTimeout(2000); // Give time for API calls
-
 		// Get budget categories from the displayed list, not input fields
 		const budgetItems = this.page.locator(".budget-item span");
 		const count = await budgetItems.count();
@@ -135,8 +132,9 @@ class SettingsTestHelper {
 	}
 
 	async saveAllChanges() {
-		await this.page.waitForTimeout(1000);
-		await this.page.click('[data-test-id="save-all-button"]');
+		const saveButton = this.page.getByTestId("save-all-button");
+		await expect(saveButton).toBeEnabled({ timeout: 5000 });
+		await saveButton.click();
 		await this.waitForLoading();
 	}
 
@@ -253,7 +251,9 @@ async function seedSettingsAuthedPage(
 		});
 	}
 	await page.goto("/settings");
-	await page.waitForTimeout(3000);
+	await expect(page.getByTestId("settings-container")).toBeVisible({
+		timeout: 15000,
+	});
 	return result;
 }
 
@@ -310,7 +310,9 @@ async function seedTwoUserSettingsAuthedPage(
 		});
 	}
 	await page.goto("/settings");
-	await page.waitForTimeout(3000);
+	await expect(page.getByTestId("settings-container")).toBeVisible({
+		timeout: 15000,
+	});
 	return result;
 }
 
@@ -465,9 +467,9 @@ test.describe("Settings Management", () => {
 			// Change currency to something different from the initial value
 			await settingsHelper.setDefaultCurrency(newCurrency);
 
-			// Wait for state to update and verify button is enabled
-			await page.waitForTimeout(1000);
-			expect(await settingsHelper.isSaveButtonEnabled()).toBe(true);
+			await expect
+				.poll(() => settingsHelper.isSaveButtonEnabled())
+				.toBe(true);
 
 			await settingsHelper.saveAllChanges();
 
@@ -498,7 +500,6 @@ test.describe("Settings Management", () => {
 			const userElements = page.locator(
 				'[data-test-id^="user-"][data-test-id$="-percentage"]',
 			);
-			await page.waitForTimeout(2000);
 			const count = await userElements.count();
 
 			expect(count).toBeGreaterThan(0);
@@ -539,9 +540,6 @@ test.describe("Settings Management", () => {
 			const u1Id = seedResult.ids.users.u1.id;
 			const u2Id = seedResult.ids.users.u2.id;
 
-			// Wait for page to load user data
-			await page.waitForTimeout(2000);
-
 			// Initial defaultShare is 50/50; set precise percentages summing to 100.000
 			const newU1 = 50 + 0.002;
 			await settingsHelper.setUserPercentage(u1Id, newU1.toFixed(3).toString());
@@ -549,9 +547,10 @@ test.describe("Settings Management", () => {
 				u2Id,
 				(100 - newU1).toFixed(3).toString(),
 			);
-			await page.waitForTimeout(1000);
 			// This should be valid (totals 100.000)
-			expect(await settingsHelper.isSaveButtonEnabled()).toBe(true);
+			await expect
+				.poll(() => settingsHelper.isSaveButtonEnabled())
+				.toBe(true);
 		});
 
 		test("should save percentage changes successfully", async ({
@@ -563,9 +562,6 @@ test.describe("Settings Management", () => {
 
 			const u1Id = seedResult.ids.users.u1.id;
 			const u2Id = seedResult.ids.users.u2.id;
-
-			// Wait for data to load
-			await page.waitForTimeout(2000);
 
 			// Initial 50% < 80, so newUser1Percentage = 50 + 1 = 51
 			const newU1 = 51;
@@ -580,7 +576,9 @@ test.describe("Settings Management", () => {
 			// Verify changes persist
 			await page.reload();
 			await settingsHelper.waitForLoading();
-			await page.waitForTimeout(2000);
+			await expect(
+				page.locator(`[data-test-id="user-${u1Id}-percentage"]`),
+			).toHaveValue(newU1.toString());
 
 			expect(await settingsHelper.getUserPercentage(u1Id)).toBe(
 				newU1.toString(),
@@ -824,9 +822,13 @@ test.describe("Settings Management", () => {
 			page,
 		}) => {
 			await seedSettingsAuthedPage(seed, page);
+			let releaseSave!: () => void;
+			const saveGate = new Promise<void>((resolve) => {
+				releaseSave = resolve;
+			});
 			await page.route("**/group/metadata", async (route) => {
-				await new Promise((resolve) => setTimeout(resolve, 1000));
-				route.continue();
+				await saveGate;
+				await route.continue();
 			});
 			const settingsHelper = new SettingsTestHelper(page);
 
@@ -836,11 +838,12 @@ test.describe("Settings Management", () => {
 			// Click save but don't wait for completion
 			await page.click('[data-test-id="save-all-button"]');
 
-			// Verify loading state appears
+			// Verify loading state appears while the request is held
 			const loadingIndicator = page.locator(
 				'[data-test-id="loading-indicator"]',
 			);
 			await expect(loadingIndicator).toBeVisible({ timeout: 10000 });
+			releaseSave();
 		});
 	});
 
@@ -1064,17 +1067,11 @@ test.describe("Settings Management", () => {
 			await settingsHelper.navigateToPage("Add");
 			await settingsHelper.waitForLoading();
 
-			// Verify new category appears in expense budget selection
-			const expenseBudgetGroup = page.locator(
-				'[data-test-id="budget-selection-group"]',
-			);
-			await expect(expenseBudgetGroup).toBeVisible();
-
-			// Check if the new budget category appears as a toggle button
-			const newCategoryButton = page.locator(
-				`[data-test-id="budget-radio-${newCategory}"]`,
-			);
-			await expect(newCategoryButton).toBeVisible();
+			// Verify new category appears in the purchase budget split selector
+			await expect(page.getByTestId("budget-split-fields")).toBeVisible();
+			await expect(
+				page.getByRole("checkbox", { name: newCategory }),
+			).toBeVisible();
 		});
 	});
 });

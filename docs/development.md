@@ -245,9 +245,12 @@ E2E tests run against a **local** cf-worker by default, booted automatically by 
 
 Common commands:
 
-- `yarn test:e2e` — runs against local backend (default).
-- `yarn test:e2e:fresh` — wipes the local D1 (`cf-worker/.wrangler/state/v3/d1`) before running. Mirrors CI; use to reproduce CI-style isolation locally.
-- `yarn test:e2e:remote` — runs against the deployed dev worker (`E2E_BACKEND_URL=https://splitexpense-dev...`). Tests that require fixtures are skipped automatically since the seed endpoint is local-only.
+- `yarn test:e2e` — runs the main app specs across Chromium, Mobile Chrome, and Mobile Safari against the local backend.
+- `yarn test:e2e:fresh` — wipes local D1, applies migrations, then runs the same suite. Use this for a clean deterministic run.
+- `yarn test:e2e:remote` — runs against the deployed dev worker (`E2E_BACKEND_URL=https://budget-dev.wastd.dev`). Tests that require fixtures are skipped automatically since the seed endpoint is local-only.
+- `yarn playwright test --config playwright.bulk-categories.config.ts` — runs the static-preview specs (`bulk-categories`, `budget-category-badges`, `category-insights`, `budget-transfers`, `budget-rename`) against `http://127.0.0.1:4326`. These are excluded from the main app config.
+
+The main config runs tests in parallel (`fullyParallel: true`, `E2E_WORKERS` defaults to `4`). Override with `E2E_WORKERS=2` if needed. Traces are collected on first retry; use `PW_TRACE=on` or `PW_VIDEO=1` only when debugging. Use `PLAYWRIGHT_SLOWMO=400` for headed debugging.
 
 To run e2e locally you need `cf-worker/.dev.vars` with at least:
 
@@ -255,7 +258,7 @@ To run e2e locally you need `cf-worker/.dev.vars` with at least:
 E2E_SEED_SECRET=local-only-do-not-deploy
 ```
 
-(`AUTH_TRUSTED_ORIGINS` is configured via `cf-worker/wrangler.toml` and already includes `http://localhost:3000` in local mode — no extra config needed.)
+The Playwright config reads `E2E_SEED_SECRET` from `cf-worker/.dev.vars` automatically when it is not exported in your shell. (`AUTH_TRUSTED_ORIGINS` is configured via `cf-worker/wrangler.toml` and already includes `http://localhost:3000` in local mode, so no extra config is needed.)
 
 ## Project Structure
 

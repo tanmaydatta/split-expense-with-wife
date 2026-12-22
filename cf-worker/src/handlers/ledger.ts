@@ -77,8 +77,9 @@ async function fetchRawLedgerRows(
 	filters: LedgerListRequest,
 	cursor: DecodedCursor | null,
 	limit: number,
+	userId?: string,
 ): Promise<RawLedgerRow[]> {
-	const activeArms = selectActiveArms(groupId, filters);
+	const activeArms = selectActiveArms(groupId, filters, userId);
 	if (!activeArms.length) {
 		return [];
 	}
@@ -267,9 +268,17 @@ async function fetchAndEnrichLedger(
 	groupId: string,
 	body: LedgerListRequest,
 	cursor: DecodedCursor | null,
+	userId?: string,
 ): Promise<LedgerListResponse> {
 	const limit = Math.min(Math.max(body.limit ?? 25, 1), 50);
-	const rawRows = await fetchRawLedgerRows(env, groupId, body, cursor, limit + 1);
+	const rawRows = await fetchRawLedgerRows(
+		env,
+		groupId,
+		body,
+		cursor,
+		limit + 1,
+		userId,
+	);
 
 	const hasMore = rawRows.length > limit;
 	const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
@@ -340,7 +349,13 @@ export async function handleLedgerList(
 				return createErrorResponse("Invalid cursor", 400, request, env);
 			}
 
-			const response = await fetchAndEnrichLedger(env, groupId, body, cursor);
+			const response = await fetchAndEnrichLedger(
+				env,
+				groupId,
+				body,
+				cursor,
+				session.user.id,
+			);
 			return createJsonResponse(response, 200, {}, request, env);
 		});
 	} catch (error) {

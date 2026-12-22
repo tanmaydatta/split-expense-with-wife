@@ -107,7 +107,18 @@ export class ExpenseTestHelper {
 			/\/expenses|\/transactions/,
 		);
 		await this.authenticatedPage.page.reload();
-		await this.authenticatedPage.page.waitForTimeout(2000);
+		await this.authenticatedPage.page
+			.waitForFunction(() => !document.querySelector(".loader"), undefined, {
+				timeout: getCITimeout(10000),
+			})
+			.catch(() => {});
+		await this.authenticatedPage.page
+			.locator(
+				'[data-test-id^="ledger-row-"]:visible, [data-test-id="transaction-card"]:visible',
+			)
+			.first()
+			.waitFor({ state: "visible", timeout: getCITimeout(10000) })
+			.catch(() => {});
 		console.log(
 			"verifySpecificExpenseEntry",
 			"description",
@@ -212,7 +223,14 @@ export class ExpenseTestHelper {
 			await showMoreButton.waitFor({ state: "visible", timeout: 15000 });
 			console.log("Clicking 'Show more' button to load more expenses");
 			await showMoreButton.click();
-			await this.authenticatedPage.page.waitForTimeout(2000);
+			await this.authenticatedPage.page
+				.waitForFunction(() => !document.querySelector(".loader"), undefined, {
+					timeout: getCITimeout(10000),
+				})
+				.catch(() => {});
+			await this.authenticatedPage.page
+				.waitForLoadState("networkidle", { timeout: getCITimeout(5000) })
+				.catch(() => {});
 			return true;
 		} catch (_e) {
 			console.log(
@@ -315,9 +333,6 @@ export class ExpenseTestHelper {
 		// Get percentage values for each user dynamically
 		const percentages: Record<string, string> = {};
 
-		// Wait for percentage inputs to be visible
-		await this.authenticatedPage.page.waitForTimeout(1000);
-
 		// Find all percentage inputs dynamically
 		const percentageInputs = await this.authenticatedPage.page
 			.locator('[data-test-id*="percentage-input-"]')
@@ -386,7 +401,18 @@ export class ExpenseTestHelper {
 			await this.authenticatedPage.navigateToPage("Expenses");
 		}
 		await this.authenticatedPage.page.reload();
-		await this.authenticatedPage.page.waitForTimeout(2000);
+		await this.authenticatedPage.page
+			.waitForFunction(() => !document.querySelector(".loader"), undefined, {
+				timeout: getCITimeout(10000),
+			})
+			.catch(() => {});
+		await this.authenticatedPage.page
+			.locator(
+				'[data-test-id^="ledger-row-"]:visible, [data-test-id="transaction-card"]:visible',
+			)
+			.first()
+			.waitFor({ state: "visible", timeout: getCITimeout(10000) })
+			.catch(() => {});
 		// Find the expense entry
 		let expenseFound = false;
 		let deleteButton: ReturnType<

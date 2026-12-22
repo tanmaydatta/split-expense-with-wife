@@ -162,13 +162,16 @@ test.describe("Authentication Flow", () => {
 	test("should show loading state during login", async ({ page, seed }) => {
 		const creds = await seedKnownUser(seed);
 
-		// Increase timeout for this specific test due to network mocking and potential mobile Safari flakiness.
 		test.setTimeout(30000);
 
-		// Mock all network requests to be slow, simulating a real loading condition.
-		await page.route("**/*", async (route) => {
-			await new Promise((resolve) => setTimeout(resolve, 2000)); // 2-second delay
-			route.continue();
+		// Hold only the sign-in request so the loading state is deterministic.
+		let releaseLogin!: () => void;
+		const loginGate = new Promise<void>((resolve) => {
+			releaseLogin = resolve;
+		});
+		await page.route("**/auth/sign-in/username", async (route) => {
+			await loginGate;
+			await route.continue();
 		});
 
 		await page.goto("/login");
@@ -178,25 +181,18 @@ test.describe("Authentication Flow", () => {
 		// Click the login button to trigger the loading state.
 		await page.click('[data-test-id="login-button"]');
 
-		// --- Mobile Safari Robustness Strategy ---
-
-		// Step 1: Confirm the form is gone. This is a reliable first indicator of a state change.
 		await expect(page.locator('[data-test-id="login-form"]')).not.toBeVisible({
 			timeout: 5000,
 		});
-
-		// Step 2: Check that the loader is at least in the DOM. This avoids issues with CSS animation/visibility.
 		await expect(
 			page.locator('[data-test-id="login-loader"]'),
 		).toBeAttached({ timeout: 5000 });
+		releaseLogin();
 
-		// Step 3 (Final Check): Wait for the page to navigate away, confirming the login was successful.
 		await expect(page).toHaveURL("/", { timeout: 10000 });
 		await expect(
 			page.locator('[data-test-id="dashboard-container"]'),
 		).toBeVisible();
-
-		// Step 4: After navigation, confirm the loader is no longer in the DOM.
 		await expect(
 			page.locator('[data-test-id="login-loader"]'),
 		).not.toBeAttached();
@@ -222,7 +218,6 @@ test.describe("Authentication Flow", () => {
 
 		// Refresh the page
 		await page.reload();
-		await page.waitForTimeout(2000);
 
 		// Should still be authenticated - dashboard should still be visible
 		await expect(page).toHaveURL("/");

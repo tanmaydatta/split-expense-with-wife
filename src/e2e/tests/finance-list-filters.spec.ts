@@ -38,32 +38,36 @@ test.describe("Finance list filters", () => {
 				}),
 			],
 			authenticate: ["alex"],
-			transactions: Array.from({ length: 13 }, (_, i) =>
-				factories.transaction({
-					alias: `expense-${i}`,
-					group: "home",
-					paidBy: i === 0 ? "sam" : "alex",
-					splitAcross: ["alex", "sam"],
-					amount: 40 + i,
-					description: i === 0 ? "Train tickets" : `Weekly groceries ${i}`,
-				}),
-			),
+			transactions: (() => {
+				const expenses = Array.from({ length: 28 }, (_, i) =>
+					factories.transaction({
+						alias: `expense-${i}`,
+						group: "home",
+						paidBy: i === 0 ? "sam" : "alex",
+						splitAcross: ["alex", "sam"],
+						amount: 40 + i,
+						description: i === 0 ? "Train tickets" : `Weekly groceries ${i}`,
+					}),
+				);
+				// Keep the special row inside the first page while still exercising pagination.
+				return [...expenses.slice(1), expenses[0]];
+			})(),
 		});
 		await page.goto("/expenses");
 		const rows = visibleRows(page, "transaction-item");
-		await expect(rows).toHaveCount(10);
+		await expect(rows).toHaveCount(25);
 		await openFilters(page);
 		await page
 			.getByRole("combobox", { name: "Sort by", exact: true })
 			.selectOption("amount-asc");
 		await expect(rows.first()).toContainText("Train tickets");
 		await page.getByTestId("show-more-button").click();
-		await expect(rows).toHaveCount(13);
+		await expect(rows).toHaveCount(28);
 		await rows
 			.last()
 			.getByRole("button", { name: /delete/i })
 			.click();
-		await expect(rows).toHaveCount(12);
+		await expect(rows).toHaveCount(27);
 		await openFilters(page);
 		await page
 			.getByRole("combobox", { name: "Direction", exact: true })
@@ -84,13 +88,13 @@ test.describe("Finance list filters", () => {
 		await expect(page.getByTestId("search-input")).toHaveValue("Train");
 		await expect(rows).toHaveCount(1);
 		await page.getByTestId("clear-all-filters").click();
-		await expect(rows).toHaveCount(10);
+		await expect(rows).toHaveCount(25);
 		await expect(page).toHaveURL(/\/(expenses|transactions)$/);
 		await page.goBack();
 		await expect(page).toHaveURL(/q=Train/);
 		await expect(rows).toHaveCount(1);
 		await page.goForward();
-		await expect(rows).toHaveCount(10);
+		await expect(rows).toHaveCount(25);
 		await openFilters(page);
 		await page
 			.getByRole("combobox", { name: "Direction", exact: true })
@@ -105,10 +109,10 @@ test.describe("Finance list filters", () => {
 			.getByRole("button", { name: /delete/i })
 			.click();
 		await expect(page.getByTestId("search-empty-state")).toContainText(
-			"No expenses match",
+			"No transactions match",
 		);
 		await page.getByRole("button", { name: "Clear all filters" }).click();
-		await expect(rows).toHaveCount(10);
+		await expect(rows).toHaveCount(25);
 		await openFilters(page);
 		await page
 			.getByRole("combobox", { name: "Currency", exact: true })
@@ -117,7 +121,7 @@ test.describe("Finance list filters", () => {
 			.getByRole("combobox", { name: "Direction", exact: true })
 			.selectOption("owed");
 		await page.getByLabel("Total amount minimum").fill("40");
-		await expect(rows).toHaveCount(10);
+		await expect(rows).toHaveCount(25);
 		if (testInfo.project.name === "chromium")
 			await page.setViewportSize({ width: 1280, height: 1150 });
 		const successClose = page.getByRole("button", {

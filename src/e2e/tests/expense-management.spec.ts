@@ -131,7 +131,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page to verify the expense was actually added
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		// 70/30 split: u1 paid $100, owes $70, so u1's share = +$30.00.
@@ -144,7 +143,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate back to Add page - this should reset percentages to defaults
 		await helper.navigateToPage("Add");
-		await page.waitForTimeout(2000); // Give time for form to load
 
 		// Verify percentages reset to defaults (50/50 fallback) after navigation
 		const afterNavigationValues = await expenseHelper.getCurrentFormValues();
@@ -187,7 +185,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page to verify the expense was actually added
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		// u1 paid €100, owes 50%, so u1's share = +€50.00
@@ -238,7 +235,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page to verify the expense was actually added
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 
 		// Verify expenses page components are present
 		await expenseHelper.verifyExpensesPageComponents();
@@ -311,7 +307,6 @@ test.describe("Expense Management", () => {
 
 		// Verify first expense immediately after adding
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(3000);
 		await expenseHelper.verifyExpensesPageComponents();
 		await expenseHelper.verifySpecificExpenseEntry(
 			usdResult.description,
@@ -322,7 +317,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate back to add the second expense
 		await helper.navigateToPage("Add");
-		await page.waitForTimeout(1000);
 
 		// Add second expense in EUR, paid by u2 so u1's share is negative
 		await page.selectOption('[data-test-id="currency-select"]', "EUR");
@@ -339,7 +333,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page to verify both expenses were added
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(3000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		// Verify both expenses are visible (pagination handling will find older expenses)
@@ -389,7 +382,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page and verify the expense exists
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		// Two-user 50/50 split: u paid $100, owes $50 → share is +$50.00
@@ -461,7 +453,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page and verify all expenses exist
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(3000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		await expenseHelper.verifySpecificExpenseEntry(desc1, "50", "USD");
@@ -527,7 +518,6 @@ test.describe("Expense Management", () => {
 
 		// Navigate to expenses page and verify the expense exists
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 		await expenseHelper.verifyExpensesPageComponents();
 		await expenseHelper.verifySpecificExpenseEntry(desc, "200", "GBP");
 
@@ -583,7 +573,6 @@ test.describe("Expense Management", () => {
 
 		// Test deletion in current viewport
 		await helper.navigateToPage("Expenses");
-		await page.waitForTimeout(2000);
 		await expenseHelper.verifyExpensesPageComponents();
 
 		// Verify both expenses exist
@@ -676,7 +665,6 @@ test.describe("Expense Management", () => {
 		await page.locator('[data-test-id="search-input"]').fill("Coffee");
 
 		// Wait for debounce + network
-		await page.waitForTimeout(400);
 		await page.waitForLoadState("networkidle");
 
 		// URL reflects the query
@@ -692,7 +680,6 @@ test.describe("Expense Management", () => {
 
 		// Clear button restores full list
 		await page.locator('[data-test-id="search-clear-button"]').click();
-		await page.waitForTimeout(400);
 		await page.waitForLoadState("networkidle");
 		await expect(page).not.toHaveURL(/\?q=/);
 		const restored = await page.locator(rowSelector).count();

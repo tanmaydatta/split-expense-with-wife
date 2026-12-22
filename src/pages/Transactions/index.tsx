@@ -89,6 +89,7 @@ function sortRows(rows: UnifiedLedgerRow[], sortOrder?: string) {
 	return copy;
 }
 
+// eslint-disable-next-line max-lines-per-function -- ledger filters, bulk category actions and row handlers share one query state.
 function useTransactionsPage() {
 	const filterState = useFinanceListFilters(["all", "owed", "owe", "zero"]);
 	const bankLinkedIds = useBankLinkedIds();
@@ -110,6 +111,14 @@ function useTransactionsPage() {
 			categoryId: filterState.filters.categoryId,
 			budgetId: filterState.filters.budget,
 			spendingOnly: filterState.filters.spendingOnly === "1" || undefined,
+			direction:
+				filterState.filters.direction === "all"
+					? undefined
+					: (filterState.filters.direction as
+							| "owed"
+							| "owe"
+							| "zero"
+							| undefined),
 			limit: 25,
 		}),
 		[
@@ -120,6 +129,7 @@ function useTransactionsPage() {
 			filterState.filters.categoryId,
 			filterState.filters.budget,
 			filterState.filters.spendingOnly,
+			filterState.filters.direction,
 		],
 	);
 

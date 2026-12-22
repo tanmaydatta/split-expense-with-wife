@@ -102,23 +102,29 @@ test.describe("Unified Transactions Ledger", () => {
 		// - "Tesco Groceries" (linked purchase, should appear ONCE)
 		// - "Monthly House Funding" (budget funding, should appear ONCE)
 		// - "House to Food transfer" (paired transfer, should appear ONCE)
-		const tescoRows = page.locator('[data-test-id="ledger-row-purchase"]');
+		const tescoRows = page.locator(
+			'[data-test-id="ledger-row-purchase"]:visible, [data-test-id="transaction-card"]:visible',
+		);
 		await expect(tescoRows).toHaveCount(1);
 		await expect(tescoRows.first()).toContainText("Tesco Groceries");
 		await expect(tescoRows.first()).toContainText("47.83");
 
-		const fundingRows = page.locator('[data-test-id="ledger-row-budget_adjustment"]');
+		const fundingRows = page.locator(
+			'[data-test-id="ledger-row-budget_adjustment"]:visible',
+		);
 		await expect(fundingRows).toHaveCount(1);
 		await expect(fundingRows.first()).toContainText("Monthly House Funding");
 		await expect(fundingRows.first()).toContainText("500.00");
 
-		const transferRows = page.locator('[data-test-id="ledger-row-transfer"]');
+		const transferRows = page.locator(
+			'[data-test-id="ledger-row-transfer"]:visible',
+		);
 		await expect(transferRows).toHaveCount(1);
 		await expect(transferRows.first()).toContainText("House to Food transfer");
 		await expect(transferRows.first()).toContainText("100.00");
 
 		// Click to expand Tesco row and verify detail section shows without duplicating siblings
 		await tescoRows.first().click();
-		await expect(page.locator('[data-test-id="ledger-row-details"]')).toBeVisible();
+		await expect(page.locator('[data-test-id="ledger-row-details"]:visible')).toBeVisible();
 	});
 });

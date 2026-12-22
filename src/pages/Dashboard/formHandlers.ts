@@ -30,13 +30,18 @@ export function createFormSubmitHandler(
 	} = {},
 ) {
 	return async ({ value }: { value: DashboardFormInput }, form: any) => {
-		const effectiveMode =
-			options.mode ??
-			(value.addExpense && value.updateBudget
+		const effectiveMode = options.bankSource
+			? value.addExpense && value.updateBudget
 				? "purchase"
 				: value.addExpense
 					? "split_only"
-					: "budget_adjustment");
+					: "budget_adjustment"
+			: (options.mode ??
+				(value.addExpense && value.updateBudget
+					? "purchase"
+					: value.addExpense
+						? "split_only"
+						: "budget_adjustment"));
 
 		const formData = toExistingSubmitPayload(value, effectiveMode, {
 			categoryId: options.categoryId,

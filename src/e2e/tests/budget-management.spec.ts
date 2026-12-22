@@ -248,7 +248,6 @@ class BudgetTestHelper {
 					'[data-test-id="success-container"]',
 					{ timeout: 10000 },
 				);
-				await this.page.waitForTimeout(1000);
 				return true;
 			}
 			return false;
@@ -310,7 +309,6 @@ test.describe("Budget Management", () => {
 		const budgetHelper = new BudgetTestHelper(page);
 
 		await budgetHelper.navigateToPage("Add");
-		await page.waitForTimeout(2000);
 		await expect(page).toHaveURL("/");
 
 		// Verify transaction form elements are present (single form on the page)
@@ -331,7 +329,10 @@ test.describe("Budget Management", () => {
 
 		// Verify budget-related elements are visible in purchase mode
 		await expect(
-			mainForm.locator('[data-test-id="budget-selection-group"]'),
+			mainForm.locator('[data-test-id="budget-split-fields"]'),
+		).toBeVisible();
+		await expect(
+			mainForm.locator('[data-test-id="budget-split-list"]'),
 		).toBeVisible();
 		await expect(
 			mainForm.locator('[data-test-id="submit-button"]'),
@@ -394,16 +395,13 @@ test.describe("Budget Management", () => {
 			creditBudget,
 			"Credit",
 		);
-		await page.waitForTimeout(2000);
 
 		// Add a debit entry for food budget
 		const debitBudget = { name: "food", amount: 150, currency: "USD" };
 		const debitResult = await budgetHelper.addBudgetEntry(debitBudget, "Debit");
-		await page.waitForTimeout(2000);
 
 		// Navigate to budget page
 		await budgetHelper.navigateToPage("Budget");
-		await page.waitForTimeout(2000);
 		await page.reload();
 
 		// Verify budget page components
@@ -474,17 +472,18 @@ test.describe("Budget Management", () => {
 		await seedBudgetAuthedPage(seed, page);
 		const budgetHelper = new BudgetTestHelper(page);
 
-		// Mock a delayed budget submission to assert the loading-state DOM appears.
-		// The dashboard form now posts to /dashboard_submit (single endpoint that
-		// can carry expense and/or budget); the legacy /budget path is kept for
-		// callers outside the dashboard.
+		// Hold the submission request so the loading state is deterministic.
+		let releaseSubmit!: () => void;
+		const submitGate = new Promise<void>((resolve) => {
+			releaseSubmit = resolve;
+		});
 		await page.route("**/*", async (route) => {
 			const url = route.request().url();
 			if (
 				url.includes("/.netlify/functions/dashboard_submit") ||
 				url.includes("/.netlify/functions/budget")
 			) {
-				await new Promise((resolve) => setTimeout(resolve, 2000));
+				await submitGate;
 				route.fulfill({
 					status: 200,
 					contentType: "application/json",
@@ -551,6 +550,7 @@ test.describe("Budget Management", () => {
 
 		// Check that button text changes to "Processing..."
 		await expect(submitButton).toHaveText("Processing...", { timeout: 3000 });
+		releaseSubmit();
 
 		// Wait for submission to complete and verify success
 		await page.waitForSelector('[data-test-id="success-container"]', {
@@ -632,7 +632,6 @@ test.describe("Budget Management", () => {
 
 		// Navigate to budget page
 		await budgetHelper.navigateToPage("Budget");
-		await page.waitForTimeout(2000);
 		await page.reload();
 		await budgetHelper.verifyBudgetPageComponents();
 
@@ -662,18 +661,18 @@ test.describe("Budget Management", () => {
 		await expect(page).toHaveURL((url) => url.pathname === "/budget" && Boolean(url.searchParams.get("budget")));
 		await expect(page.locator('[data-test-id="budget-radio-house"]')).toHaveAttribute("aria-checked", "true");
 
-		// Wait for the UI to update after deletion and reload the page to ensure fresh data
-		await page.waitForTimeout(1000);
+		// Reload the page to ensure fresh data after deletion
 		await page.reload();
-		await page.waitForTimeout(2000);
+		await expect(page.getByTestId("budget-container")).toBeVisible();
 
 		// Re-select the budget category after reload
 		await budgetHelper.selectBudgetCategory("house");
 
-		// Verify the specific entry is no longer visible
+		// Verify the specific entry is no longer visible and the empty state is shown
 		await budgetHelper.verifyBudgetEntryNotPresent(budgetResult.description);
-
-		await budgetHelper.verifyBudgetDataDisplay();
+		await expect(page.getByTestId("search-empty-state")).toContainText(
+			"No budget entries match these filters.",
+		);
 	});
 
 	test("mobile budget card opens details while Delete stays separate", async (
@@ -812,6 +811,7 @@ test.describe("Budget Management", () => {
 					amount: 120,
 					currency: "GBP",
 					description: "Grocery run",
+					addedTime: "2024-01-01 00:00:00",
 				}),
 				factories.budgetEntry({
 					alias: "be2",
@@ -820,6 +820,7 @@ test.describe("Budget Management", () => {
 					amount: 45,
 					currency: "GBP",
 					description: "Monthly utilities",
+					addedTime: "2024-01-01 00:00:00",
 				}),
 			],
 			authenticate: ["u1"],
@@ -835,10 +836,6 @@ test.describe("Budget Management", () => {
 				body: JSON.stringify({ firstName: "u1" }),
 			});
 		}
-
-		// The budget_list query filters addedTime < currentTime (second-precision).
-		// Wait >1 s so seeded entries are strictly in the past when the page loads.
-		await page.waitForTimeout(1100);
 
 		await page.goto("/budget");
 		await page.waitForLoadState("networkidle");
@@ -856,11 +853,7 @@ test.describe("Budget Management", () => {
 		// Type the search substring
 		await page.locator('[data-test-id="search-input"]').fill("Grocery");
 
-		// Wait for debounce + network
-		await page.waitForTimeout(400);
-		await page.waitForLoadState("networkidle");
-
-		// URL reflects the query
+		// URL reflects the query after the search debounce
 		await expect(page).toHaveURL(/\?q=Grocery/);
 
 		// Only matching rows remain — each one must contain "Grocery"
@@ -873,8 +866,6 @@ test.describe("Budget Management", () => {
 
 		// Clear button restores full list
 		await page.locator('[data-test-id="search-clear-button"]').click();
-		await page.waitForTimeout(400);
-		await page.waitForLoadState("networkidle");
 		await expect(page).not.toHaveURL(/\?q=/);
 		// Poll until the full list reappears (React re-render may lag behind networkidle)
 		await expect.poll(async () => page.locator(rowSelector).count(), { timeout: 10000 }).toBe(before);

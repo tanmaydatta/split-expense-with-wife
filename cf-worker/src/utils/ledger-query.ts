@@ -28,7 +28,12 @@ function nextDay(value: string): string {
 	return date.toISOString().slice(0, 10);
 }
 
-export function buildPurchaseArm(groupId: string, f: LedgerListRequest) {
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one bounded arm builder composes optional purchase filters.
+export function buildPurchaseArm(
+	groupId: string,
+	f: LedgerListRequest,
+	userId?: string,
+) {
 	let sql = `
 		SELECT
 			'tx:' || t.transaction_id AS id,
@@ -68,6 +73,13 @@ export function buildPurchaseArm(groupId: string, f: LedgerListRequest) {
 	if (f.budgetId) {
 		sql += " AND t.transaction_id IN (SELECT ebl.transaction_id FROM expense_budget_links ebl JOIN budget_entries be ON be.budget_entry_id = ebl.budget_entry_id WHERE ebl.group_id = ? AND be.budget_id = ?)";
 		params.push(groupId, f.budgetId);
+	}
+	if (f.direction && f.direction !== "all" && userId) {
+		const net = `(SELECT ROUND(COALESCE(SUM(CASE WHEN tu.owed_to_user_id = ? THEN tu.amount ELSE 0 END - CASE WHEN tu.user_id = ? THEN tu.amount ELSE 0 END), 0), 2) FROM transaction_users tu WHERE tu.transaction_id = t.transaction_id AND tu.group_id = t.group_id AND tu.deleted IS NULL)`;
+		const operator =
+			f.direction === "owed" ? ">" : f.direction === "owe" ? "<" : "=";
+		sql += ` AND ${net} ${operator} 0`;
+		params.push(userId, userId);
 	}
 	if (f.categoryId) {
 		if (f.categoryId === "uncategorised") {
@@ -195,16 +207,29 @@ export function buildTransferArm(groupId: string, f: LedgerListRequest) {
 	return { query: sql, params };
 }
 
-export function selectActiveArms(groupId: string, f: LedgerListRequest) {
+export function selectActiveArms(
+	groupId: string,
+	f: LedgerListRequest,
+	userId?: string,
+) {
 	const arms: Array<{ query: string; params: unknown[] }> = [];
+	const netShareOnly = Boolean(f.direction && f.direction !== "all");
 
 	if (!f.kinds || f.kinds.includes("purchase")) {
-		arms.push(buildPurchaseArm(groupId, f));
+		arms.push(buildPurchaseArm(groupId, f, userId));
 	}
-	if (!f.kinds || f.kinds.includes("budget_adjustment")) {
+	if (
+		!netShareOnly &&
+		(!f.kinds || f.kinds.includes("budget_adjustment"))
+	) {
 		arms.push(buildBudgetAdjustmentArm(groupId, f));
 	}
-	if (!f.categoryId && !f.spendingOnly && (!f.kinds || f.kinds.includes("transfer"))) {
+	if (
+		!netShareOnly &&
+		!f.categoryId &&
+		!f.spendingOnly &&
+		(!f.kinds || f.kinds.includes("transfer"))
+	) {
 		arms.push(buildTransferArm(groupId, f));
 	}
 

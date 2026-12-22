@@ -203,7 +203,11 @@ class TransactionBalanceTestHelper {
 		);
 
 		const balances: Record<string, Record<string, number>> = {};
-		await this.page.waitForTimeout(1000);
+		await this.page
+			.waitForFunction(() => !document.querySelector(".loader"), undefined, {
+				timeout: 10000,
+			})
+			.catch(() => {});
 
 		const hasEmptyState = await this.isEmptyBalancesState();
 		const userSections = this.page.locator(
@@ -265,7 +269,6 @@ class TransactionBalanceTestHelper {
 	) {
 		console.log("Verifying expected balances");
 		await this.page.reload();
-		await this.page.waitForTimeout(1000);
 		const currentBalances = await this.getCurrentBalances();
 
 		for (const [userName, currencies] of Object.entries(expectedBalances)) {
@@ -287,10 +290,9 @@ class TransactionBalanceTestHelper {
 			'[data-test-id="amount-item"], [data-test-id="empty-balances"]',
 			{ timeout: 10000 },
 		);
-		await this.page.waitForTimeout(2000);
 
 		const amountItems = this.page.locator('[data-test-id="amount-item"]');
-		const count = await amountItems.count();
+		let count = await amountItems.count();
 
 		const isEmpty = await this.isEmptyBalancesState();
 		if (isEmpty) {
@@ -303,10 +305,11 @@ class TransactionBalanceTestHelper {
 
 		if (count === 0) {
 			console.log("No balance items found, waiting longer and retrying...");
-			await this.page.waitForTimeout(3000);
-			const retryCount = await amountItems.count();
-			expect(retryCount).toBeGreaterThan(0);
-			console.log(`Found ${retryCount} balance items after retry`);
+			await expect
+				.poll(() => amountItems.count(), { timeout: 10000 })
+				.toBeGreaterThan(0);
+			count = await amountItems.count();
+			console.log(`Found ${count} balance items after retry`);
 		} else {
 			expect(count).toBeGreaterThan(0);
 			console.log(`Found ${count} balance items`);
@@ -339,7 +342,6 @@ class TransactionBalanceTestHelper {
 		const { targetItem, transactionId } =
 			await this.findTransactionTarget(description);
 		await targetItem.click();
-		await this.page.waitForTimeout(1000);
 		const detailsContainer = await this.getVisibleDetailsContainer(transactionId);
 		if (!detailsContainer) {
 			console.log(`No details container found for: ${description}`);
@@ -962,77 +964,47 @@ test.describe("Transactions and Balances", () => {
 		seed,
 		page,
 	}) => {
-		// Half convert: still uses page.route to mock the loading delay. Seed a
-		// two-user group so the user is authenticated and basic data resolves
-		// before the route mock kicks in.
-		const seedResult = await seedTwoUserAuthedPage(seed, page);
-		const u1Id = seedResult.ids.users.u1.id;
-		const u2Id = seedResult.ids.users.u2.id;
+		await seedTwoUserAuthedPage(seed, page);
 		const helper = new TransactionBalanceTestHelper(page);
 
-		// Mock the transactions_list API with a delay
-		await page.route(
-			"**/.netlify/functions/transactions_list",
-			async (route) => {
-				await new Promise((resolve) => setTimeout(resolve, 3000));
-				await route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						transactions: [
-							{
-								id: 1,
-								description: "Mock transaction for loading test",
-								amount: 100,
-								created_at: new Date().toISOString(),
-								currency: "USD",
-								transaction_id: "mock_txn_001",
-								group_id: 1,
-								metadata: JSON.stringify({
-									owedAmounts: { [u1Id]: 50, [u2Id]: 50 },
-									paidByShares: { [u1Id]: 100 },
-									owedToAmounts: { [u1Id]: 50, [u2Id]: 50 },
-								}),
-							},
-						],
-						transactionDetails: {
-							mock_txn_001: [
-								{
-									user_id: u1Id,
-									owed_to_user_id: u1Id,
-									amount: 100,
-									first_name: "John",
-								},
-								{
-									user_id: u2Id,
-									owed_to_user_id: u1Id,
-									amount: 50,
-									first_name: "Jane",
-								},
-							],
+		// Hold the real ledger request open until the loader assertion passes.
+		// This is deterministic and avoids a fixed multi-second delay.
+		let releaseLedger!: () => void;
+		const ledgerGate = new Promise<void>((resolve) => {
+			releaseLedger = resolve;
+		});
+		await page.route("**/.netlify/functions/ledger_list", async (route) => {
+			await ledgerGate;
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({
+					rows: [
+						{
+							id: "tx:mock_txn_001",
+							kind: "purchase",
+							timestamp: new Date().toISOString(),
+							description: "Mock transaction for loading test",
+							currency: "USD",
+							amount: -100,
+							transactionId: "mock_txn_001",
+							budgetEntryIds: [],
+							budgetIds: [],
 						},
-					}),
-				});
-			},
-		);
+					],
+					nextCursor: null,
+				}),
+			});
+		});
 
-		// Start navigation to transactions page
-		const navigatePromise = helper.navigateToPage("Expenses");
-
-		// Verify loader appears immediately
+		await page.goto("/expenses");
 		const loader = page.locator('[data-test-id="loader"]');
-		await expect(loader).toBeVisible({ timeout: 2000 });
-		console.log("✅ Loader state detected during API call");
+		await expect(loader).toBeVisible({ timeout: 5000 });
+		releaseLedger();
 
-		await navigatePromise;
-
-		await expect(
-			page.locator('[data-test-id="expenses-container"]'),
-		).toBeVisible({ timeout: 3000 });
-
-		await expect(loader).not.toBeVisible({ timeout: 3000 });
-		console.log("✅ Loader disappeared after API response");
-
+		await expect(page.getByTestId("expenses-container")).toBeVisible();
+		await expect(loader).not.toBeVisible();
+		await expect(page.getByText("Mock transaction for loading test")).toBeVisible();
 		await helper.verifyTransactionsPageComponents();
 	});
 

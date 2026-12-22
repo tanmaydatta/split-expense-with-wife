@@ -10,6 +10,7 @@ export interface LedgerListRequest {
 	budgetId?: string;
 	categoryId?: string;
 	spendingOnly?: boolean;
+	direction?: "all" | "owed" | "owe" | "zero";
 	kinds?: Array<LedgerRowKind>;
 }
 

@@ -284,7 +284,12 @@ export function BudgetSplitFields({
 					};
 					return (
 						<>
-							<div className="budget-split-list" role="group" aria-label="Budgets">
+							<div
+								className="budget-split-list"
+								role="group"
+								aria-label="Budgets"
+								data-test-id="budget-split-list"
+							>
 								{budgets.map((budget) => {
 									const split = splits.find(
 										(item) => item.budgetId === budget.id,
