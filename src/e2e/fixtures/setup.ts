@@ -95,7 +95,7 @@ export const test = base.extend<TestFixtures>({
 	},
 
 	authedPage: async ({ page, seed }, use) => {
-		await seed({
+		const result = await seed({
 			users: [{ alias: "u" }],
 			groups: [
 				{
@@ -106,6 +106,7 @@ export const test = base.extend<TestFixtures>({
 			],
 			authenticate: ["u"],
 		});
+		await patchFirstNames(result, ["u"]);
 		await page.goto("/");
 		await use(page);
 	},
@@ -113,17 +114,43 @@ export const test = base.extend<TestFixtures>({
 	authedPageWithGroupOf: async ({ page, seed }, use) => {
 		const factory: AuthedGroupFactory = async (n: number) => {
 			const aliases = Array.from({ length: n }, (_, i) => `u${i + 1}`);
-			await seed({
+			const result = await seed({
 				users: aliases.map((a) => factories.user({ alias: a })),
 				groups: [factories.group({ alias: "g", members: aliases })],
-				authenticate: [aliases[0]],
+				authenticate: aliases,
 			});
+			await patchFirstNames(result, aliases);
 			await page.goto("/");
 			return { page, users: aliases };
 		};
 		await use(factory);
 	},
 });
+
+async function patchFirstNames(
+	result: SeedResponse,
+	aliases: string[],
+): Promise<void> {
+	await Promise.all(
+		aliases.map(async (alias) => {
+			const session = result.sessions[alias];
+			if (!session) return;
+			const cookieHeader = session.cookies
+				.map((cookie) => `${cookie.name}=${cookie.value}`)
+				.join("; ");
+			const response = await fetch(`${BACKEND_URL}/auth/update-user`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Cookie: cookieHeader },
+				body: JSON.stringify({ firstName: alias }),
+			});
+			if (!response.ok) {
+				throw new Error(
+					`failed to set firstName for ${alias}: ${response.status}`,
+				);
+			}
+		}),
+	);
+}
 
 /**
  * Skip a test (or describe) when running against a remote backend that

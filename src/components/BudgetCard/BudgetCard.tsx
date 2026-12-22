@@ -39,6 +39,16 @@ export const BudgetCard: React.FC<BudgetCardProps> = ({ entry, onDelete, selecti
 						<div className="budget-description-text">
 							<CardText />
 							<span>{entry.description}</span>
+							{(entry.linkedTransactionIds?.length ?? 0) > 0 && (
+								<span
+									data-test-id="budget-entry-linked-icon"
+									title="Linked to an expense"
+									aria-label="Linked to an expense"
+								>
+									{" "}
+									🔗
+								</span>
+							)}
 						</div>
 						<div
 							className={`amount-value ${entry.price.startsWith("+") ? "positive" : "negative"}`}

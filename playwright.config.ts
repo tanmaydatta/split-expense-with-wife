@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import dotenv from "dotenv";
+import fs from "node:fs";
+import path from "node:path";
 
 // Load environment variables from .env file
 dotenv.config({ path: ".env" });
@@ -9,6 +11,46 @@ dotenv.config({ path: ".env.test", override: false });
 
 const backendUrl = process.env.E2E_BACKEND_URL || "http://localhost:8787";
 const useLocalBackend = backendUrl.startsWith("http://localhost");
+
+// Local commands should work without exporting E2E_SEED_SECRET by hand.
+// The worker reads the same value from cf-worker/.dev.vars, so reuse it here
+// for the seed fixtures and for the spawned wrangler dev process.
+function resolveSeedSecret(): string {
+	if (process.env.E2E_SEED_SECRET) return process.env.E2E_SEED_SECRET;
+	try {
+		const devVars = fs.readFileSync(
+			path.resolve("cf-worker/.dev.vars"),
+			"utf8",
+		);
+		const line = devVars
+			.split(/\r?\n/)
+			.find((entry) => entry.startsWith("E2E_SEED_SECRET="));
+		const value = line?.slice("E2E_SEED_SECRET=".length).trim();
+		if (value) return value;
+	} catch {
+		// Fall through to the same default the local worker uses.
+	}
+	return "local-only-do-not-deploy";
+}
+
+const seedSecret = resolveSeedSecret();
+if (useLocalBackend) process.env.E2E_SEED_SECRET = seedSecret;
+
+const slowMoRaw = Number(process.env.PLAYWRIGHT_SLOWMO ?? 0);
+const slowMo = Number.isFinite(slowMoRaw) && slowMoRaw > 0 ? slowMoRaw : 0;
+const workersRaw = Number(process.env.E2E_WORKERS ?? 4);
+const workers = Number.isFinite(workersRaw) && workersRaw > 0 ? workersRaw : 4;
+
+// These specs use the static synthetic preview server and their own config
+// (playwright.bulk-categories.config.ts). Running them under the app config
+// makes them intercept and abort every localhost request.
+const PREVIEW_SPECS = [
+	"**/budget-category-badges.spec.ts",
+	"**/budget-rename.spec.ts",
+	"**/budget-transfers.spec.ts",
+	"**/bulk-categories.spec.ts",
+	"**/category-insights.spec.ts",
+];
 
 /**
  * @see https://playwright.dev/docs/test-configuration
@@ -29,16 +71,17 @@ const useLocalBackend = backendUrl.startsWith("http://localhost");
  */
 export default defineConfig({
 	testDir: "./src/e2e",
-	/* Run tests in files in parallel */
-	fullyParallel: false, // Disable to prevent race conditions
+	testIgnore: PREVIEW_SPECS,
+	/* Run tests in parallel; each seeded test owns its own household */
+	fullyParallel: true,
 	/* Fail the build on CI if you accidentally left test.only in the source code. */
 	forbidOnly: !!process.env.CI,
 	/* More retries on CI for flaky tests */
 	retries: process.env.CI ? 3 : 0,
-	/* Opt out of parallel tests on CI. */
-	workers: 5,
+	/* Parallel files against the local worker */
+	workers,
 	/* Reporter to use. See https://playwright.dev/docs/test-reporters */
-	reporter: process.env.CI ? [["list"], ["html"]] : "html",
+	reporter: [["list"], ["html", { open: "never" }]],
 	/* Longer timeout for CI */
 	timeout: 100 * 1000,
 
@@ -52,18 +95,18 @@ export default defineConfig({
 		/* Longer action timeout for CI */
 		actionTimeout: 30 * 1000,
 
-		/* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-		trace: "on-first-retry",
+		/* Collect trace only when debugging or retrying a failure. */
+		trace: process.env.PW_TRACE === "on" ? "on" : "on-first-retry",
 
 		/* Screenshot on failure */
 		screenshot: "only-on-failure",
 
-		/* Video on failure */
-		video: "retain-on-failure",
+		/* Video recording is opt-in because it slows every test. */
+		video: process.env.PW_VIDEO === "1" ? "retain-on-failure" : "off",
 
-		/* No slow motion on CI for speed */
+		/* Slow motion only when explicitly requested for debugging. */
 		launchOptions: {
-			slowMo: 400,
+			slowMo,
 		},
 	},
 
@@ -102,8 +145,7 @@ export default defineConfig({
 						reuseExistingServer: !process.env.CI,
 						timeout: process.env.CI ? 180 * 1000 : 120 * 1000,
 						env: {
-							E2E_SEED_SECRET:
-								process.env.E2E_SEED_SECRET || "local-only-do-not-deploy",
+							E2E_SEED_SECRET: seedSecret,
 						},
 					},
 				]

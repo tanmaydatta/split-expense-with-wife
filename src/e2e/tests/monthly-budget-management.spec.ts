@@ -45,7 +45,9 @@ class MonthlyBudgetTestHelper {
 			undefined,
 			{ timeout: 10000 },
 		);
-		await this.page.waitForTimeout(500);
+		await this.page
+			.waitForLoadState("networkidle", { timeout: 5000 })
+			.catch(() => {});
 	}
 
 	async verifyPageStructure() {
@@ -225,22 +227,25 @@ test.describe("Monthly Budget Management", () => {
 			await seedMonthlyBudgetPage(seed, page);
 			const helper = new MonthlyBudgetTestHelper(page);
 
+			let releaseMonthly!: () => void;
+			const monthlyGate = new Promise<void>((resolve) => {
+				releaseMonthly = resolve;
+			});
 			await page.route("**/budget_monthly", async (route) => {
-				await new Promise((resolve) => setTimeout(resolve, 1000));
+				await monthlyGate;
 				await route.continue();
 			});
 
-			const navigationPromise = helper.navigateToMonthlyBudget();
+			await page.goto("/monthly-budget");
 
-			// Loading text is visible while the delayed API call is in flight.
+			// Loading text is visible while the held API call is in flight.
 			await expect(
 				page.locator('[data-test-id="monthly-budget-loading"]'),
 			).toBeVisible({ timeout: 5000 });
 			await expect(
 				page.locator('[data-test-id="monthly-budget-loading"]'),
 			).toHaveText("Loading monthly budget data...");
-
-			await navigationPromise;
+			releaseMonthly();
 		});
 
 		// Half convert: stub `/budget_monthly` with an empty payload to force the

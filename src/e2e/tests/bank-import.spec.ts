@@ -3,43 +3,118 @@ import { expect, skipIfRemoteBackend, test } from "../fixtures/setup";
 test.describe("Plaid Sandbox bank review", () => {
 	test.beforeAll(skipIfRemoteBackend);
 
-	test("shows private posted activity and requires confirmation to add an expense", async ({ authedPageWithGroupOf }) => {
+	test("shows private posted activity and adds a shared expense from bank activity", async ({
+		authedPageWithGroupOf,
+	}) => {
 		const { page } = await authedPageWithGroupOf(2);
-		const createPayloads: Record<string, unknown>[] = [];
-		let reviewed = false;
-		await page.route("**/.netlify/functions/bank-import/**", async route => {
+		const dashboardPayloads: Record<string, unknown>[] = [];
+		let submitted = false;
+		const row = {
+			id: "plaid_1",
+			connectionId: "bank_1",
+			provider: "plaid",
+			accountId: "account_1",
+			accountName: "Current account",
+			date: "2026-09-01",
+			name: "Coffee",
+			merchantName: "Coffee Shop",
+			amountMinor: 1234,
+			currency: "GBP",
+			linkedTransactionId: null,
+			linkedBudgetEntryId: null,
+			reviewStatus: "unreviewed",
+			rowVersion: 0,
+			pending: false,
+		};
+		await page.route("**/.netlify/functions/bank-import/**", async (route) => {
 			const url = new URL(route.request().url());
 			let payload: unknown = {};
-			if (url.pathname.endsWith("/connections")) payload = { connections: [{ id: "bank_1", institutionName: "Sandbox bank", status: "connected", createdAt: "2026-09-01" }] };
-			if (url.pathname.endsWith("/accounts")) payload = { accounts: [{ id: "account_1", connectionId: "bank_1", name: "Current account", mask: "1234", selected: true }] };
-			if (url.pathname.endsWith("/inbox")) payload = { transactions: reviewed ? [] : [{ id: "plaid_1", connectionId: "bank_1", accountId: "account_1", accountName: "Current account", date: "2026-09-01", name: "Coffee", merchantName: "Coffee Shop", amountMinor: 1234, currency: "GBP", linkedTransactionId: null, reviewStatus: "unreviewed" }] };
-			if (url.pathname.endsWith("/create-expense")) {
-				createPayloads.push(route.request().postDataJSON());
-				if (createPayloads.length === 1) {
-					await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "A scheduled expense has the same amount near this date. Match it, or confirm Add anyway if this is a separate purchase" }) });
-					return;
-				}
-				reviewed = true; payload = { transactionId: "tx_bank_plaid_1" };
+			if (url.pathname.endsWith("/inbox")) {
+				payload = {
+					transactions: submitted ? [] : [row],
+					hasMore: false,
+					nextCursor: null,
+				};
+			} else if (url.pathname.endsWith("/transaction")) {
+				payload = {
+					transaction: submitted
+						? {
+								...row,
+								linkedTransactionId: "tx_bank_plaid_1",
+								reviewStatus: "created",
+							}
+						: row,
+					settlementCandidates: [],
+				};
+			} else if (url.pathname.endsWith("/review-candidates")) {
+				payload = { candidates: [], hasMore: false };
+			} else if (url.pathname.endsWith("/capabilities")) {
+				payload = { providers: [{ id: "plaid", label: "Plaid Sandbox" }] };
 			}
-			await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify(payload),
+			});
 		});
+		await page.route("**/.netlify/functions/dashboard_submit", async (route) => {
+			dashboardPayloads.push(route.request().postDataJSON());
+			submitted = true;
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify({
+					message: "Dashboard submission created successfully",
+					transactionId: "tx_bank_plaid_1",
+					budgetEntryId: "be_bank_plaid_1",
+					linkId: "link_bank_plaid_1",
+				}),
+			});
+		});
+
 		await page.goto("/bank-import");
-		await expect(page.getByRole("main").getByRole("heading", { name: "Bank imports" })).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Bank activity" }).last(),
+		).toBeVisible();
 		await expect(page.getByText("Coffee Shop")).toBeVisible();
 		await expect(page.getByText("£12.34")).toBeVisible();
-		if (process.env.CAPTURE_PLAID_PREVIEW === "1") await page.getByRole("main").screenshot({ path: `docs/previews/plaid-bank-import-${test.info().project.name.replace(/\s+/g, "-").toLowerCase()}.png` });
-		await page.getByRole("button", { name: "Add shared expense" }).click();
-		await expect(page.getByRole("heading", { name: "Add shared expense" })).toBeVisible();
-		await expect(page.getByLabel("Add anyway if this is a separate purchase")).toBeHidden();
-		await page.getByLabel("Description").fill("Coffee with partner");
-		await page.getByRole("button", { name: "Confirm shared expense" }).click();
-		await expect(page.getByText("A scheduled expense may already cover this charge.", { exact: false })).toBeVisible();
-		await page.getByLabel("Add anyway if this is a separate purchase").check();
-		await page.getByRole("button", { name: "Confirm shared expense" }).click();
-		await expect(page.getByRole("status")).toContainText("Shared expense created and linked");
-		expect(createPayloads).toHaveLength(2);
-		expect(createPayloads[0]).toMatchObject({ bankTransactionId: "plaid_1", description: "Coffee with partner", allowPossibleDuplicate: false });
-		expect(createPayloads[1]).toMatchObject({ allowPossibleDuplicate: true });
-		await expect(page.getByText("Coffee Shop")).toBeHidden();
+
+		await page.getByRole("link", { name: /Coffee Shop/ }).click();
+		await expect(page).toHaveURL(/\/bank-import\/transactions\/plaid_1$/);
+		await expect(
+			page.getByRole("heading", { name: "Review bank activity" }).last(),
+		).toBeVisible();
+
+		await page.getByRole("link", { name: "Add expense", exact: true }).click();
+		await expect(page).toHaveURL(
+			/\/bank-import\/transactions\/plaid_1\/add\?mode=expense$/,
+		);
+		await expect(
+			page
+				.getByRole("heading", { name: "Add from bank activity" })
+				.last(),
+		).toBeVisible();
+		await expect(page.getByTestId("description-input")).toHaveValue("Coffee");
+
+		await page
+			.getByTestId("description-input")
+			.fill("Coffee with partner");
+		await page
+			.getByRole("button", { name: "Save and associate", exact: true })
+			.click();
+		await expect(page).toHaveURL(/\/bank-import\/transactions\/plaid_1$/);
+
+		expect(dashboardPayloads).toHaveLength(1);
+		expect(dashboardPayloads[0]).toMatchObject({
+			bankSource: { bankTransactionId: "plaid_1", sourceVersion: 0 },
+			expense: {
+				amount: 12.34,
+				description: "Coffee with partner",
+				currency: "GBP",
+			},
+		});
+		expect(
+			(dashboardPayloads[0] as { budget?: unknown }).budget,
+		).toBeUndefined();
 	});
 });

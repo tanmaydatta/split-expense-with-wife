@@ -108,19 +108,16 @@ test.describe("Expense-Budget Linking", () => {
 			page.locator('[data-test-id="transaction-mode-selector"]'),
 		).toHaveValue("purchase");
 
-		// Wait for the budget radio to appear
-		await page.waitForSelector('[data-test-id="budget-radio-Food"]', {
-			timeout: 10000,
-		});
+		// Wait for the purchase budget split selector to appear
+		const foodBudget = page.getByRole("checkbox", { name: "Food" });
+		await expect(foodBudget).toBeVisible({ timeout: 10000 });
+		await expect(foodBudget).toBeChecked();
 
 		// Fill the form
 		const description = `LinkedExpense-${Date.now()}`;
 		await page.fill('[data-test-id="description-input"]', description);
 		await page.fill('[data-test-id="amount-input"]', "50");
 		await page.selectOption('[data-test-id="currency-select"]', "GBP");
-
-		// Select budget category "Food" (it may already be selected by default)
-		await page.click('[data-test-id="budget-radio-Food"]');
 
 		// Submit the form
 		await page.click('[data-test-id="submit-button"]');
@@ -139,7 +136,6 @@ test.describe("Expense-Budget Linking", () => {
 		await page.waitForSelector('[data-test-id="expenses-container"]', {
 			timeout: 10000,
 		});
-		await page.waitForTimeout(1000);
 
 		// The new transaction row should show the linked icon
 		const linkedIconInExpenses = page.locator(
@@ -152,10 +148,9 @@ test.describe("Expense-Budget Linking", () => {
 		await page.waitForSelector('[data-test-id="budget-container"]', {
 			timeout: 10000,
 		});
-		await page.waitForTimeout(1500);
 
 		const linkedIconInBudget = page.locator(
-			'[data-test-id="budget-entry-linked-icon"]',
+			'[data-test-id="budget-entry-linked-icon"]:visible',
 		);
 		await expect(linkedIconInBudget.first()).toBeVisible({ timeout: 10000 });
 	});
@@ -304,7 +299,6 @@ test.describe("Expense-Budget Linking", () => {
 		await page.waitForSelector('[data-test-id="expenses-container"]', {
 			timeout: 10000,
 		});
-		await page.waitForTimeout(1000);
 		await expect(page.getByText("ToDelete")).not.toBeVisible();
 
 		// Navigate to /budget and verify "ToDelete" is not shown in active entries
@@ -312,7 +306,6 @@ test.describe("Expense-Budget Linking", () => {
 		await page.waitForSelector('[data-test-id="budget-container"]', {
 			timeout: 10000,
 		});
-		await page.waitForTimeout(1500);
 
 		// The deleted budget entry should not appear (it's soft-deleted and filtered out)
 		const budgetEntryItems = page.locator('[data-test-id="budget-entry-item"]');
@@ -362,8 +355,10 @@ test.describe("Expense-Budget Linking", () => {
 			timeout: 10000,
 		});
 
-		// Wait for the budget history to load (at least one row must appear)
-		const budgetEntryItems = page.locator('[data-test-id="budget-entry-item"]');
+		// Wait for the budget history to load (at least one row or card must appear)
+		const budgetEntryItems = page.locator(
+			'[data-test-id="budget-entry-item"]:visible, [data-test-id="budget-entry-card"]:visible',
+		);
 		await expect(budgetEntryItems.first()).toBeVisible({ timeout: 10000 });
 
 		const count = await budgetEntryItems.count();

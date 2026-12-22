@@ -23,7 +23,6 @@ export class ScheduledActionsTestHelper {
 
 	async gotoListPage(): Promise<void> {
 		await this.authenticatedPage.page.goto("/scheduled-actions");
-		await this.authenticatedPage.page.waitForTimeout(getCITimeout(2000));
 		console.log("navigated to:", this.authenticatedPage.page.url());
 		await expect(
 			this.authenticatedPage.page.locator(
@@ -125,7 +124,6 @@ export class ScheduledActionsTestHelper {
 
 	async submitAndConfirmSuccess(): Promise<void> {
 		await this.authenticatedPage.page.getByTestId("sa-submit").click();
-		await this.authenticatedPage.page.waitForTimeout(getCITimeout(2000));
 		await expect(
 			this.authenticatedPage.page.getByTestId("success-container"),
 		).toBeVisible({ timeout: getCITimeout(10000) });
@@ -272,14 +270,12 @@ export class ScheduledActionsTestHelper {
 			.first();
 		await expect(dialog).toBeVisible({ timeout: getCITimeout(5000) });
 		if (opts?.confirm === false) {
-			await dialog
-				.getByRole("button", { name: "Cancel" })
-				.click({ force: true });
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await expect(dialog).toBeHidden({ timeout: getCITimeout(5000) });
 			await expect(card.first()).toBeVisible({ timeout: getCITimeout(5000) });
 		} else {
-			await dialog
-				.getByRole("button", { name: "Delete" })
-				.click({ force: true });
+			await dialog.getByRole("button", { name: "Delete" }).click();
+			await expect(dialog).toBeHidden({ timeout: getCITimeout(5000) });
 			if (actionId) {
 				await expect(
 					this.authenticatedPage.page.locator(
@@ -305,7 +301,6 @@ export class ScheduledActionsTestHelper {
 		await expect(
 			this.authenticatedPage.page.getByTestId("scheduled-actions-history"),
 		).toBeVisible({ timeout: getCITimeout(10000) });
-		await this.authenticatedPage.page.waitForTimeout(getCITimeout(2000)); // allow re-render
 	}
 
 	async getActionIdFromCard(description: string): Promise<string | null> {

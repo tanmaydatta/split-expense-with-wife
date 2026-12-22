@@ -365,19 +365,17 @@ test.describe("Scheduled Actions", () => {
 
 		// Click skip next
 		await page.getByTestId("sa-skip-next").click();
-		await page.waitForTimeout(getCITimeout(2000)); // allow re-render
-
-		// Expect next date to change
-		const upcomingText2 = await page
-			.locator(
-				'[data-test-id="sa-upcoming"]',
+		await expect
+			.poll(
+				async () => {
+					const text = await page
+						.locator('[data-test-id="sa-upcoming"]')
+						.textContent();
+					return (text || "").match(/Next:\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+				},
+				{ timeout: getCITimeout(10000) },
 			)
-			.textContent();
-		const newMatch = (upcomingText2 || "").match(
-			/Next:\s*(\d{4}-\d{2}-\d{2})/,
-		);
-		const newNext = newMatch ? newMatch[1] : undefined;
-		expect(newNext).not.toBe(currentNext);
+			.not.toBe(currentNext);
 
 		// Set custom next date = today + 5 days for determinism in CI window
 		const plusDays = (days: number) => {
@@ -388,14 +386,10 @@ test.describe("Scheduled Actions", () => {
 		const customDate = plusDays(5);
 		await page.getByTestId("sa-custom-next-date-input").fill(customDate);
 		await page.getByTestId("sa-set-custom-next").click();
-		await page.waitForTimeout(getCITimeout(2000));
-
-		const upcomingText3 = await page
-			.locator(
-				'[data-test-id="sa-upcoming"]',
-			)
-			.textContent();
-		expect(upcomingText3).toContain(`Next: ${customDate}`);
+		await expect(page.locator('[data-test-id="sa-upcoming"]')).toContainText(
+			`Next: ${customDate}`,
+			{ timeout: getCITimeout(10000) },
+		);
 	});
 
 	// The workflow processor parses `triggerDate` (e.g. "2026-04-26 00:00:00")
@@ -424,26 +418,28 @@ test.describe("Scheduled Actions", () => {
 		);
 		const beforeNext = beforeMatch ? beforeMatch[1] : undefined;
 
-		// Run now
+		// Run now, then wait for history to record the run before reloading.
 		const btn = page.getByTestId("sa-run-now");
 		await btn.click();
-
-		// Wait briefly and refresh the page to pick up new nextExecutionDate
-		await page.waitForTimeout(getCITimeout(5000));
+		await expect(
+			page.locator('[data-test-id^="sa-history-item-"]').first(),
+		).toBeVisible({ timeout: getCITimeout(15000) });
 		await page.reload();
-		await page.waitForTimeout(getCITimeout(2000));
-		const afterText = await page
-			.locator(
-				'[data-test-id="sa-upcoming"]',
+		await expect
+			.poll(
+				async () => {
+					const text = await page
+						.locator('[data-test-id="sa-upcoming"]')
+						.textContent();
+					return (text || "").match(/Next:\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+				},
+				{ timeout: getCITimeout(10000) },
 			)
+			.not.toBe(beforeNext);
+		const afterText = await page
+			.locator('[data-test-id="sa-upcoming"]')
 			.textContent();
-		const afterMatch = (afterText || "").match(
-			/Next:\s*(\d{4}-\d{2}-\d{2})/,
-		);
-		const afterNext = afterMatch ? afterMatch[1] : undefined;
-
-		expect(afterNext).toBeTruthy();
-		expect(afterNext).not.toBe(beforeNext);
+		expect(afterText).toMatch(/Next:\s*\d{4}-\d{2}-\d{2}/);
 	});
 
 	test("new action defaults match group defaults", async ({ seed, page }) => {
