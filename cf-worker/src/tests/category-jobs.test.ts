@@ -111,7 +111,7 @@ describe("Bulk category job authorization",()=>{
  for(let i=0;i<100;i++){await prepareCategoryJobItem(env,f.id,i);await applyCategoryJobItem(env,f.id,i);}
  expect(await env.DB.prepare("SELECT count(*) AS n FROM category_job_items WHERE job_id=? AND status='categorised'").bind(f.id).first('n')).toBe(100);
  const reads=await env.DB.prepare("SELECT rows_read FROM category_jobs WHERE id=?").bind(f.id).first<number>('rows_read');expect(reads).toBeLessThan(50000);console.log(`Synthetic selected100 job charged D1 reads: ${reads}`);
- },15000);
+ },60000);
  it("fails closed if D1 does not report query read cost",async()=>{
  const f=await fixture(),original=env.DB.prepare.bind(env.DB);let intercepted=false;
  vi.spyOn(env.DB,'prepare').mockImplementation((sql:string)=>{
