@@ -78,6 +78,10 @@ export function buildDefaultFormValues(
 			percentage: u.percentage || 0,
 		})),
 		budgetId: defaultBudget,
+		budgetSplits:
+			budgets.length > 0
+				? [{ budgetId: defaultBudget, percentage: 100 }]
+				: [],
 		creditDebit: effectiveMode === "budget_adjustment" ? "Credit" : "Debit",
 	};
 }

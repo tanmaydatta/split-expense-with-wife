@@ -98,6 +98,65 @@ describe("useDashboardSubmit", () => {
     expect(result.current.data?.linkId).toBe("lnk-99");
   });
 
+  it("sends multi-budget allocations as signed debit amounts", async () => {
+    typedApi.post.mockResolvedValueOnce({
+      message: "ok",
+      transactionId: "tx-1",
+      budgetEntryIds: ["be-1", "be-2"],
+    });
+
+    const queryClient = freshClient();
+    const { result } = renderHook(() => useDashboardSubmit(), {
+      wrapper: makeWrapper(queryClient),
+    });
+
+    await act(async () => {
+      result.current.mutate({
+        addExpense: true,
+        updateBudget: true,
+        expense: minimalFormData.expense,
+        budgetAllocations: [
+          {
+            amount: 30,
+            description: "Dinner",
+            budgetId: "food",
+            currency: "USD",
+            creditDebit: "Debit",
+            groupId: "group-1",
+          },
+          {
+            amount: 70,
+            description: "Dinner",
+            budgetId: "house",
+            currency: "USD",
+            creditDebit: "Debit",
+            groupId: "group-1",
+          },
+        ],
+      });
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(typedApi.post).toHaveBeenCalledWith("/dashboard_submit", {
+      expense: expect.objectContaining({ amount: 100 }),
+      budgetAllocations: [
+        {
+          amount: -30,
+          description: "Dinner",
+          budgetId: "food",
+          currency: "USD",
+        },
+        {
+          amount: -70,
+          description: "Dinner",
+          budgetId: "house",
+          currency: "USD",
+        },
+      ],
+    });
+  });
+
   it("enters error state when server returns 500", async () => {
     typedApi.post.mockRejectedValueOnce(new Error("Internal Server Error"));
 

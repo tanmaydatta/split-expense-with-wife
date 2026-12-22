@@ -87,7 +87,7 @@ export function getSuccessMessage(
 	if (!data) return "";
 
 	const hasExpense = Boolean(data.transactionId);
-	const hasBudget = Boolean(data.budgetEntryId);
+	const hasBudget = Boolean(data.budgetEntryId || data.budgetEntryIds?.length);
 
 	if (hasExpense && hasBudget) {
 		return data.message || "Expense + Budget saved";

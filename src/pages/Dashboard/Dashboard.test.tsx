@@ -91,6 +91,42 @@ describe("Dashboard - Purchase-first transaction entry", () => {
 		expect(screen.getByTestId("transaction-mode-selector")).toBeInTheDocument();
 	});
 
+	it("defaults selected budgets to an equal split and updates amounts", async () => {
+		renderDashboard([
+			{ id: "b1", budgetName: "Food", name: "Food" },
+			{ id: "b2", budgetName: "House", name: "House" },
+		]);
+
+		await screen.findByTestId("budget-split-fields");
+		fireEvent.change(screen.getByTestId("amount-input"), {
+			target: { value: "100" },
+		});
+		fireEvent.click(screen.getByRole("checkbox", { name: "House" }));
+
+		expect(screen.getByLabelText("Food budget percentage")).toHaveValue(50);
+		expect(screen.getByLabelText("House budget percentage")).toHaveValue(50);
+		expect(screen.getByTestId("budget-split-amount-b1")).toHaveTextContent(
+			"£50.00",
+		);
+		expect(screen.getByTestId("budget-split-amount-b2")).toHaveTextContent(
+			"£50.00",
+		);
+
+		fireEvent.change(screen.getByLabelText("Food budget percentage"), {
+			target: { value: "30" },
+		});
+		fireEvent.change(screen.getByLabelText("House budget percentage"), {
+			target: { value: "70" },
+		});
+
+		expect(screen.getByTestId("budget-split-amount-b1")).toHaveTextContent(
+			"£30.00",
+		);
+		expect(screen.getByTestId("budget-split-amount-b2")).toHaveTextContent(
+			"£70.00",
+		);
+	});
+
 	it("switches to split-only mode and hides budget fields", async () => {
 		renderDashboard();
 

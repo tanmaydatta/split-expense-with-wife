@@ -4,6 +4,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { ulid } from "ulid";
 import type {
 	BudgetRequest,
+	DashboardBudgetAllocationRequest,
 	DashboardSubmitRequest,
 	DashboardSubmitResponse,
 	SplitRequest,
@@ -29,9 +30,67 @@ type ValidationFailure = { ok: false; message: string };
 type ValidationSuccess = { ok: true };
 type ValidationResult = ValidationFailure | ValidationSuccess;
 
+function validateAllocationShapes(
+	allocations: DashboardBudgetAllocationRequest[],
+): ValidationResult {
+	if (allocations.length === 0) {
+		return { ok: false, message: "At least one budget allocation is required" };
+	}
+	const seen = new Set<string>();
+	for (const allocation of allocations) {
+		if (!allocation.budgetId) {
+			return { ok: false, message: "Budget allocation requires a budgetId" };
+		}
+		if (seen.has(allocation.budgetId)) {
+			return { ok: false, message: "Duplicate budget allocation" };
+		}
+		seen.add(allocation.budgetId);
+		if (!Number.isFinite(allocation.amount) || allocation.amount === 0) {
+			return { ok: false, message: "Budget allocation amount cannot be zero" };
+		}
+	}
+	return { ok: true };
+}
+
+function validateAllocationPair(
+	body: DashboardSubmitRequest,
+	allocations: DashboardBudgetAllocationRequest[],
+): ValidationResult {
+	if (!body.expense) return { ok: true };
+	const allocated = allocations.reduce(
+		(sum, allocation) => sum + Math.abs(allocation.amount),
+		0,
+	);
+	if (Math.abs(allocated - Math.abs(body.expense.amount)) > 0.01) {
+		return {
+			ok: false,
+			message: "Budget allocations must add up to the expense amount",
+		};
+	}
+	if (
+		allocations.some(
+			(allocation) => allocation.currency !== body.expense?.currency,
+		)
+	) {
+		return { ok: false, message: "Expense and budget currencies must match" };
+	}
+	return { ok: true };
+}
+
 // Cross-check expense and budget when both are present.
 // Compare absolute values because the frontend negates budget.amount for Debit entries.
 function validatePair(body: DashboardSubmitRequest): ValidationResult {
+	if (body.budget && body.budgetAllocations) {
+		return {
+			ok: false,
+			message: "Provide either budget or budgetAllocations, not both",
+		};
+	}
+	if (body.budgetAllocations) {
+		const shape = validateAllocationShapes(body.budgetAllocations);
+		if (!shape.ok) return shape;
+		return validateAllocationPair(body, body.budgetAllocations);
+	}
 	if (!body.expense || !body.budget) return { ok: true };
 	if (Math.abs(body.expense.amount) !== Math.abs(body.budget.amount)) {
 		return { ok: false, message: "Expense and budget amounts must match" };
@@ -50,12 +109,24 @@ function validateCurrencies(body: DashboardSubmitRequest): ValidationResult {
 	if (body.budget && !isValidCurrency(body.budget.currency)) {
 		return { ok: false, message: `Invalid currency: ${body.budget.currency}` };
 	}
+	for (const allocation of body.budgetAllocations ?? []) {
+		if (!isValidCurrency(allocation.currency)) {
+			return {
+				ok: false,
+				message: `Invalid currency: ${allocation.currency}`,
+			};
+		}
+	}
 	return { ok: true };
 }
 
 // Validate the dashboard submission body (presence, amount/currency match, valid currencies).
 function validateBody(body: DashboardSubmitRequest): ValidationResult {
-	if (!body.expense && !body.budget) {
+	if (
+		!body.expense &&
+		!body.budget &&
+		(!body.budgetAllocations || body.budgetAllocations.length === 0)
+	) {
 		return {
 			ok: false,
 			message: "At least one of expense or budget is required",
@@ -98,7 +169,7 @@ async function buildExpenseStatements(
 
 // Build statements for the budget side and return the new budgetEntryId.
 async function buildBudgetStatements(
-	budget: NonNullable<DashboardSubmitRequest["budget"]>,
+	budget: NonNullable<DashboardSubmitRequest["budget"]> | DashboardBudgetAllocationRequest,
 	groupId: string,
 	db: DbInstance,
  env: Env,
@@ -151,11 +222,11 @@ async function processDashboardSubmit(
 	db: DbInstance,
 	env: Env,
 ): Promise<DashboardSubmitResponse> {
- const category = await resolveCategory(env,groupId,{categoryId:body.categoryId,description:body.expense?.description ?? body.budget?.description ?? ""});
+ const category = await resolveCategory(env,groupId,{categoryId:body.categoryId,description:body.expense?.description ?? body.budget?.description ?? body.budgetAllocations?.[0]?.description ?? ""});
 	const queries: SqliteBatchItem[] = [];
 	let transactionId: string | undefined;
-	let budgetEntryId: string | undefined;
-	let linkId: string | undefined;
+	const budgetEntryIds: string[] = [];
+	const linkIds: string[] = [];
 
 	if (body.expense) {
 		const out = await buildExpenseStatements(body.expense, groupId, db, env, category);
@@ -163,16 +234,18 @@ async function processDashboardSubmit(
 		queries.push(...out.queries);
 	}
 
-	if (body.budget) {
-		const out = await buildBudgetStatements(body.budget, groupId, db, env, category);
-		budgetEntryId = out.budgetEntryId;
+	const budgetEntries = body.budget
+		? [body.budget]
+		: (body.budgetAllocations ?? []);
+	for (const budget of budgetEntries) {
+		const out = await buildBudgetStatements(budget, groupId, db, env, category);
+		budgetEntryIds.push(out.budgetEntryId);
 		queries.push(...out.queries);
-	}
-
-	if (transactionId && budgetEntryId) {
-		const out = buildLinkStatement(db, transactionId, budgetEntryId, groupId);
-		linkId = out.linkId;
-		queries.push(out.query);
+		if (transactionId) {
+			const link = buildLinkStatement(db, transactionId, out.budgetEntryId, groupId);
+			linkIds.push(link.linkId);
+			queries.push(link.query);
+		}
 	}
 
 	if (queries.length > 0) {
@@ -185,8 +258,11 @@ async function processDashboardSubmit(
 	return {
 		message: "Dashboard submission created successfully",
 		transactionId,
-		budgetEntryId,
-		linkId,
+		budgetEntryId: budgetEntryIds[0],
+		linkId: linkIds[0],
+		...(body.budgetAllocations
+			? { budgetEntryIds, linkIds }
+			: {}),
 	};
 }
 
@@ -196,8 +272,15 @@ async function ensureBudgetAuthorized(
 	userId: string,
 	db: DbInstance,
 ): Promise<boolean> {
-	if (!body.budget) return true;
-	return await isAuthorizedForBudgetDirect(db, userId, body.budget.budgetId);
+	if (body.budget) {
+		return await isAuthorizedForBudgetDirect(db, userId, body.budget.budgetId);
+	}
+	for (const allocation of body.budgetAllocations ?? []) {
+		if (!(await isAuthorizedForBudgetDirect(db, userId, allocation.budgetId))) {
+			return false;
+		}
+	}
+	return true;
 }
 
 // Inner handler — assumes auth has resolved. Validates, authorizes, processes.

@@ -21,6 +21,7 @@ import {
 	CurrencyField,
 	PaidByField,
 	BudgetFields,
+	BudgetSplitFields,
 	TransactionModeSelector,
 } from "./FormFields";
 import { buildDefaultFormValues } from "./helpers";
@@ -202,6 +203,12 @@ function Dashboard(): JSX.Element {
 				form.setFieldValue("addExpense", true);
 				form.setFieldValue("updateBudget", true);
 				form.setFieldValue("creditDebit", "Debit");
+				const currentSplits = form.getFieldValue("budgetSplits") || [];
+				if (currentSplits.length === 0 && budgets.length > 0) {
+					form.setFieldValue("budgetSplits", [
+						{ budgetId: budgets[0].id, percentage: 100 },
+					]);
+				}
 				if (!form.getFieldValue("budgetId") && budgets.length > 0) {
 					form.setFieldValue("budgetId", budgets[0].id);
 				}
@@ -411,12 +418,20 @@ function Dashboard(): JSX.Element {
 								</>
 							) : (
 								<>
-									<BudgetFields
-										form={form}
-										loading={loading}
-										updateBudget={updateBudget}
-										showCreditDebit={entryMode === "budget_adjustment"}
-									/>
+									{entryMode === "purchase" ? (
+										<BudgetSplitFields
+											form={form}
+											budgets={budgets}
+											loading={loading}
+										/>
+									) : (
+										<BudgetFields
+											form={form}
+											loading={loading}
+											updateBudget={updateBudget}
+											showCreditDebit={entryMode === "budget_adjustment"}
+										/>
+									)}
 									<PaidByField
 										form={form}
 										loading={loading}

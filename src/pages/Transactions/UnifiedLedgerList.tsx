@@ -65,17 +65,25 @@ export function LedgerRowDetails({ row }: { row: UnifiedLedgerRow }) {
 					</Link>
 				</div>
 			)}
-			{row.kind === "purchase" && (row.budgetEntryIds?.length ?? 0) > 0 && (
-				<div style={{ marginTop: 4 }}>
-					<Link
-						to={`/budget-entry/${row.budgetEntryIds[0]}`}
-						data-test-id="view-linked-budget-entry"
-						style={{ color: "#0066cc", textDecoration: "underline" }}
-					>
-						View budget entry →
-					</Link>
-				</div>
-			)}
+			{row.kind === "purchase" &&
+				(row.budgetEntryIds?.length ?? 0) > 0 && (
+					<div style={{ marginTop: 4 }}>
+						{row.budgetEntryIds?.map((budgetEntryId, index) => (
+							<div key={budgetEntryId}>
+								<Link
+									to={`/budget-entry/${budgetEntryId}`}
+									data-test-id="view-linked-budget-entry"
+									data-budget-entry-id={budgetEntryId}
+									style={{ color: "#0066cc", textDecoration: "underline" }}
+								>
+									{index === 0
+										? "View budget entry →"
+										: `View budget entry ${index + 1} →`}
+								</Link>
+							</div>
+						))}
+					</div>
+				)}
 			{row.kind === "budget_adjustment" && (row.budgetEntryIds?.length ?? 0) > 0 && (
 				<div style={{ marginTop: 8 }}>
 					<Link

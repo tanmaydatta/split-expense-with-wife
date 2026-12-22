@@ -9,6 +9,14 @@ import { CreditDebit } from "./CreditDebit";
 import { CURRENCIES } from "split-expense-shared-types";
 import type { Currency, DashboardUser } from "split-expense-shared-types";
 import type { TransactionEntryMode } from "./transactionModes";
+import { useStore } from "@tanstack/react-form";
+import { getCurrencySymbol } from "@/utils/currency";
+import {
+	type BudgetSplit,
+	calculateBudgetAllocations,
+	toggleBudgetSplit,
+	updateBudgetSplitPercentage,
+} from "./budgetSplits";
 
 interface FormFieldsProps {
 	form: any;
@@ -226,6 +234,138 @@ export function BudgetFields({
 						disabled={loading}
 					/>
 				)}
+			</form.Field>
+		</div>
+	);
+}
+
+interface BudgetSplitFieldsProps {
+	form: any;
+	budgets: Array<{ id: string; budgetName?: string; name?: string }>;
+	loading: boolean;
+}
+
+export function BudgetSplitFields({
+	form,
+	budgets,
+	loading,
+}: BudgetSplitFieldsProps) {
+	const amount = useStore(form.store, (state: any) => state.values.amount);
+	const currency = useStore(
+		form.store,
+		(state: any) => state.values.currency,
+	);
+	const budgetLabel = (budget: {
+		id: string;
+		budgetName?: string;
+		name?: string;
+	}) => budget.budgetName ?? budget.name ?? budget.id;
+
+	return (
+		<div className="budget-split-fields" data-test-id="budget-split-fields">
+			<label>Budgets</label>
+			<form.Field name="budgetSplits">
+				{(field: any) => {
+					const splits: BudgetSplit[] = field.state.value || [];
+					const allocations = calculateBudgetAllocations(amount ?? 0, splits);
+					const allocationByBudget = new Map(
+						allocations.map((allocation) => [
+							allocation.budgetId,
+							allocation.amount,
+						]),
+					);
+					const total = splits.reduce(
+						(sum, split) => sum + (split.percentage || 0),
+						0,
+					);
+					const updateSplits = (next: BudgetSplit[]) => {
+						field.handleChange(next);
+						form.setFieldValue("budgetId", next[0]?.budgetId ?? "");
+					};
+					return (
+						<>
+							<div className="budget-split-list" role="group" aria-label="Budgets">
+								{budgets.map((budget) => {
+									const split = splits.find(
+										(item) => item.budgetId === budget.id,
+									);
+									const selected = Boolean(split);
+									const label = budgetLabel(budget);
+									return (
+										<div
+											key={budget.id}
+											className={`budget-split-row${selected ? " selected" : ""}`}
+											data-test-id={`budget-split-row-${budget.id}`}
+										>
+											<label className="budget-split-toggle">
+												<input
+													type="checkbox"
+													checked={selected}
+													disabled={loading}
+													data-test-id={`budget-split-toggle-${budget.id}`}
+													onChange={(event) =>
+														updateSplits(
+															toggleBudgetSplit(
+																splits,
+																budget.id,
+																event.target.checked,
+															),
+														)
+													}
+												/>
+												<span>{label}</span>
+											</label>
+											<Input
+												type="number"
+												placeholder="—"
+												step="0.01"
+												min="0"
+												max="100"
+												value={split?.percentage?.toString() || ""}
+												aria-label={`${label} budget percentage`}
+												data-test-id={`budget-split-percentage-${budget.id}`}
+												disabled={loading || !selected}
+												onChange={(event) =>
+													updateSplits(
+														updateBudgetSplitPercentage(
+															splits,
+															budget.id,
+															parseFloat(event.target.value) || 0,
+														),
+													)
+												}
+											/>
+											<span
+												className="budget-split-amount"
+												data-test-id={`budget-split-amount-${budget.id}`}
+											>
+												{selected
+													? `${getCurrencySymbol(currency ?? "GBP")}${(
+															allocationByBudget.get(budget.id) ?? 0
+														).toFixed(2)}`
+													: "—"}
+											</span>
+										</div>
+									);
+								})}
+							</div>
+							{splits.length === 0 && (
+								<p
+									className="budget-split-empty"
+									data-test-id="budget-split-empty"
+								>
+									Select at least one budget.
+								</p>
+							)}
+							<div
+								className="budget-split-total"
+								data-test-id="budget-split-total"
+							>
+								Total: {total.toFixed(2)}%
+							</div>
+						</>
+					);
+				}}
 			</form.Field>
 		</div>
 	);

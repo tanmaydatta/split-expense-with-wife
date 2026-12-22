@@ -282,7 +282,7 @@ describe("Spending report API", () => {
 				10,
 				"GBP",
 				f.testGroupId,
-				`${today()} 12:00:00`,
+				`${today()} 00:00:00`,
 				JSON.stringify({
 					owedAmounts: { [String(f.user1.firstName)]: 1000 },
 				}),

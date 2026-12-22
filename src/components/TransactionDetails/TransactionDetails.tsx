@@ -22,9 +22,10 @@ export function TransactionDetails(props: TransactionDetailsProps) {
 		hasLinkedBudget ? selectedTransaction.transactionId : undefined,
 	);
 
-	const linkedBudgetEntry = hasLinkedBudget
-		? txDetail?.linkedBudgetEntry
-		: undefined;
+	const linkedBudgetEntries = hasLinkedBudget
+		? (txDetail?.linkedBudgetEntries ??
+			(txDetail?.linkedBudgetEntry ? [txDetail.linkedBudgetEntry] : []))
+		: [];
 
 	return (
 		<>
@@ -91,36 +92,50 @@ export function TransactionDetails(props: TransactionDetailsProps) {
 				</div>
 			</div>
 
-			{/* Linked budget entry section — rendered only on desktop list expansion */}
-			{showLinkedBudget && linkedBudgetEntry && (
+			{/* Linked budget entries section, rendered only on desktop list expansion */}
+			{showLinkedBudget && linkedBudgetEntries.length > 0 && (
 				<section
 					className="linked-sibling"
 					data-test-id="transaction-card-linked-budget"
 				>
-					<h4>Linked budget entry</h4>
-					<p className="linked-sibling-date">
-						{dateToFullStr(new Date(linkedBudgetEntry.addedTime))}
-					</p>
-					<p>
-						<strong>{linkedBudgetEntry.name}</strong>:{" "}
-						{linkedBudgetEntry.description}
-					</p>
-					<p
-						className={`linked-budget-amount ${
-							linkedBudgetEntry.amount >= 0 ? "positive" : "negative"
-						}`}
-					>
-						Amount:{" "}
-						{linkedBudgetEntry.amount >= 0 ? "+" : "-"}
-						{getCurrencySymbol(linkedBudgetEntry.currency)}
-						{Math.abs(linkedBudgetEntry.amount).toFixed(2)}
-					</p>
-					<Link
-						to={`/budget-entry/${linkedBudgetEntry.id}`}
-						data-test-id="view-linked-budget-entry"
-					>
-						View budget entry →
-					</Link>
+					<h4>
+						{linkedBudgetEntries.length === 1
+							? "Linked budget entry"
+							: "Linked budget entries"}
+					</h4>
+					{linkedBudgetEntries.map((linkedBudgetEntry) => (
+						<div
+							key={linkedBudgetEntry.id}
+							className="linked-sibling-entry"
+							data-test-id="transaction-card-linked-budget-entry"
+							data-budget-entry-id={linkedBudgetEntry.id}
+						>
+							<p className="linked-sibling-date">
+								{dateToFullStr(new Date(linkedBudgetEntry.addedTime))}
+							</p>
+							<p>
+								<strong>{linkedBudgetEntry.name}</strong>:{" "}
+								{linkedBudgetEntry.description}
+							</p>
+							<p
+								className={`linked-budget-amount ${
+									linkedBudgetEntry.amount >= 0 ? "positive" : "negative"
+								}`}
+							>
+								Amount:{" "}
+								{linkedBudgetEntry.amount >= 0 ? "+" : "-"}
+								{getCurrencySymbol(linkedBudgetEntry.currency)}
+								{Math.abs(linkedBudgetEntry.amount).toFixed(2)}
+							</p>
+							<Link
+								to={`/budget-entry/${linkedBudgetEntry.id}`}
+								data-test-id="view-linked-budget-entry"
+								data-budget-entry-id={linkedBudgetEntry.id}
+							>
+								View budget entry →
+							</Link>
+						</div>
+					))}
 				</section>
 			)}
 		</>
