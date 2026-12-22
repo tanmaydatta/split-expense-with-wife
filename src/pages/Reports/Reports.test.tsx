@@ -32,8 +32,8 @@ jest.mock("react-redux", () => ({
 }));
 
 const data: SpendingReportResponse = {
-	dateFrom: "2026-11-01",
-	dateTo: "2026-11-29",
+	dateFrom: "2999-11-01",
+	dateTo: "2999-11-29",
 	currency: "GBP",
 	budgetId: null,
 	totals: {
@@ -56,8 +56,8 @@ const budgets = [{ id: "house", budgetName: "House", description: null }];
 const scope = {
 	budgetId: "",
 	preset: "this_month" as const,
-	dateFrom: "2026-11-01",
-	dateTo: "2026-11-29",
+	dateFrom: "2999-11-01",
+	dateTo: "2999-11-29",
 	currency: "GBP",
 };
 
@@ -99,7 +99,7 @@ it("links to the review queue when entries need review", () => {
 	expect(screen.getByRole("link", { name: "Review 3" })).toHaveAttribute(
 		"href",
 		expect.stringContaining(
-			"/reports/review?dateFrom=2026-11-01&dateTo=2026-11-29&currency=GBP",
+			"/reports/review?dateFrom=2999-11-01&dateTo=2999-11-29&currency=GBP",
 		),
 	);
 });
@@ -148,7 +148,7 @@ it("switches to My share and labels budget-only spend", () => {
 		screen.queryByText(/^▲ 8\.0% vs previous period/),
 	).not.toBeInTheDocument();
 	expect(
-		screen.getByText(/1 Nov 2026 – 29 Nov 2026 · GBP · so far/),
+		screen.getByText(/1 Nov 2999 – 29 Nov 2999 · GBP · so far/),
 	).toBeInTheDocument();
 });
 
