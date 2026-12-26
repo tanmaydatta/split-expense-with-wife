@@ -19,7 +19,7 @@ const ConnectedBudgetSummaryCard: React.FC<{
 	return (
 		<BudgetSummaryCard
 			budgetId={budget.id}
-			name={budget.budgetName}
+			name={budget.budgetName || (budget as { name?: string }).name || ""}
 			description={budget.description}
 			totals={totals}
 			onOpen={onOpen}
@@ -59,7 +59,7 @@ export const BudgetOverview: React.FC<BudgetOverviewProps> = ({
 						<BudgetSummaryCard
 							key={budget.id}
 							budgetId={budget.id}
-							name={budget.budgetName}
+							name={budget.budgetName || (budget as { name?: string }).name || ""}
 							description={budget.description}
 							totals={getTotals(budget.id)}
 							onOpen={onOpenBudget}
